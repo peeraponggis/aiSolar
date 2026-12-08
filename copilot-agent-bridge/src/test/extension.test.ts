@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { bestShortcutMatch, buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, parseOpenIntent, type ShortcutEntry } from '../agentBridge';
+import { ascsAgentArgs, bestShortcutMatch, buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, parseAscsIntent, parseOpenIntent, type ShortcutEntry } from '../agentBridge';
 
 const DESKTOP: ShortcutEntry[] = [
 	'ASC Showcase.lnk', 'ASC Studio Architecture.html', 'ASC Studio.lnk', 'ASC ปล่อยรุ่น.lnk', 'ASCS Projects.lnk',
@@ -114,5 +114,36 @@ suite('Agent bridge validation', () => {
 			...DEFAULT_FALLBACKS,
 		]);
 		assert.deepStrictEqual(fallbackCandidates({ allowAutoFallback: false }), []);
+	});
+});
+
+suite('ASC Studio job intent', () => {
+	test('full job: open project, check, fix, construction drawings', () => {
+		const prompt = 'เปิดงานค้าง บ้านพีรดา ให้สำเร็จ แล้ว ตรวจอุปกรณ์ ตามเงื่อนไขของโปรแกรม ข้อมูลไหน ไม่ทำทำให้เลยตามมาตรฐานในโปรแกรม และเปิดหน้างาน แสดงแบบก่อสร้างให้ด้วย';
+		const intent = parseAscsIntent(prompt);
+		assert.ok(intent);
+		assert.strictEqual(intent.project, 'บ้านพีรดา');
+		assert.deepStrictEqual(ascsAgentArgs(intent), ['run', '--project', 'บ้านพีรดา', '--fix', '--construct']);
+	});
+	test('check only on a named project', () => {
+		const intent = parseAscsIntent('ตรวจแบบโครงการบ้านพีรดา');
+		assert.deepStrictEqual(intent && ascsAgentArgs(intent), ['run', '--project', 'บ้านพีรดา']);
+	});
+	test('open project without other steps', () => {
+		const intent = parseAscsIntent('เปิดงาน บ้านพีรดา');
+		assert.deepStrictEqual(intent && ascsAgentArgs(intent), ['run', '--project', 'บ้านพีรดา']);
+	});
+	test('construction drawings for the project already open', () => {
+		const intent = parseAscsIntent('แสดงแบบก่อสร้างของงานนี้');
+		assert.deepStrictEqual(intent && ascsAgentArgs(intent), ['run', '--construct']);
+	});
+	test('list projects', () => {
+		const intent = parseAscsIntent('ASC Studio มีงานอะไรบ้าง');
+		assert.deepStrictEqual(intent && ascsAgentArgs(intent), ['list']);
+	});
+	test('opening the program itself stays with the open-program path', () => {
+		assert.strictEqual(parseAscsIntent('เปิด ASC Studio ที่ Desktop'), undefined);
+		assert.strictEqual(parseAscsIntent('เปิด ascs desktop'), undefined);
+		assert.strictEqual(parseAscsIntent('สวัสดี'), undefined);
 	});
 });

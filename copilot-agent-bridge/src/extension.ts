@@ -11,7 +11,10 @@ import {
 	LAUNCHABLE_EXTENSIONS,
 	parseAgentRequests,
 	parseOpenIntent,
+	ascsAgentArgs,
+	parseAscsIntent,
 	type AgentRequest,
+	type AscsIntent,
 	type FallbackModel,
 	type ShortcutEntry,
 } from './agentBridge';
@@ -378,11 +381,178 @@ function chatHistoryMessages(context: vscode.ChatContext): vscode.LanguageModelC
 const CHAT_HANDLER_DEADLINE_MS = 45000;
 const MAX_DISCOVERED_CANDIDATES = 6;
 
+/* ------------------------------------------------------------------ ASC Studio jobs (v0.0.14) */
+const ASCS_AGENT_REL = path.join('LocalAI', 'aiSolar', 'design-auto', 'scripts', 'ascs-agent', 'ascs_agent.py');
+const ASCS_AGENT_TIMEOUT_MS = 10 * 60 * 1000;
+
+async function exists(p: string): Promise<boolean> {
+	try {
+		await fs.access(p);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** ascs_agent.py: setting → <drive>:\LocalAI\aiSolar\design-auto\scripts\ascs-agent (laptop F:, home server C:). */
+async function findAscsAgent(): Promise<{ script: string; python: string } | undefined> {
+	const cfg = vscode.workspace.getConfiguration('copilotAgentBridge');
+	const candidates: string[] = [];
+	const configured = cfg.get<string>('ascsAgentScript', '').trim();
+	if (configured) candidates.push(configured);
+	for (const drive of 'FDEGCH') candidates.push(`${drive}:\\${ASCS_AGENT_REL}`);
+	for (const script of candidates) {
+		if (!(await exists(script))) continue;
+		const root = path.resolve(path.dirname(script), '..', '..');
+		const venv = path.join(root, '.venv', 'Scripts', 'python.exe');
+		const python = cfg.get<string>('ascsPython', '').trim() || ((await exists(venv)) ? venv : 'python');
+		return { script, python };
+	}
+	return undefined;
+}
+
+interface AscsRun {
+	ok: boolean;
+	result?: Record<string, any>;
+	lines: string[];
+	error?: string;
+}
+
+function runAscsAgent(agent: { script: string; python: string }, args: string[], onLine: (line: string) => void, token: vscode.CancellationToken): Promise<AscsRun> {
+	return new Promise((resolve) => {
+		const child = cp.spawn(agent.python, ['-I', agent.script, ...args], {
+			cwd: path.dirname(agent.script),
+			env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+			windowsHide: true,
+		});
+		const lines: string[] = [];
+		let result: Record<string, any> | undefined;
+		let buffer = '';
+		let stderr = '';
+		const onData = (chunk: Buffer) => {
+			buffer += chunk.toString('utf8');
+			let nl: number;
+			while ((nl = buffer.indexOf('\n')) >= 0) {
+				const line = buffer.slice(0, nl).replace(/\r$/, '');
+				buffer = buffer.slice(nl + 1);
+				if (line.startsWith('@@RESULT ')) {
+					try { result = JSON.parse(line.slice(9)); } catch { /* reported below */ }
+				} else if (line.trim()) {
+					lines.push(line);
+					onLine(line);
+				}
+			}
+		};
+		child.stdout.on('data', onData);
+		child.stderr.on('data', (c: Buffer) => { stderr += c.toString('utf8'); });
+		const timer = setTimeout(() => child.kill(), ASCS_AGENT_TIMEOUT_MS);
+		const cancel = token.onCancellationRequested(() => child.kill());
+		child.on('error', (e) => { clearTimeout(timer); cancel.dispose(); resolve({ ok: false, lines, error: e.message }); });
+		child.on('close', () => {
+			clearTimeout(timer);
+			cancel.dispose();
+			if (buffer.trim()) onData(Buffer.from('\n'));
+			if (!result) {
+				resolve({ ok: false, lines, error: stderr.trim().split(/\r?\n/).slice(-6).join('\n') || 'ไม่มีผลลัพธ์จาก ascs_agent.py' });
+				return;
+			}
+			resolve({ ok: !!result.ok, result, lines, error: result.error });
+		});
+	});
+}
+
+function sevTh(sev: string): string {
+	return sev === 'FAIL' ? '❌ ไม่ผ่าน' : sev === 'WARN' ? '⚠️ เตือน' : 'ℹ️ ข้อมูล';
+}
+
+function fileLink(p: string): string {
+	return `[${path.basename(p)}](${vscode.Uri.file(p).toString()})`;
+}
+
+function renderAscsResult(intent: AscsIntent, run: AscsRun): string {
+	const r = run.result ?? {};
+	const out: string[] = [];
+	if (!run.ok) {
+		out.push(`**ทำงานใน ASC Studio ไม่สำเร็จ:** ${run.error ?? 'ไม่ทราบสาเหตุ'}`);
+		if (run.lines.length) out.push('', 'ขั้นที่ทำไปแล้ว:', ...run.lines.map((l) => `- ${l.replace(/^[·\s]+/, '')}`));
+		return out.join('\n');
+	}
+	if (r.cmd === 'list') {
+		out.push('**งานใน ASC Studio (ล่าสุดก่อน)**', '');
+		for (const p of (r.projects ?? []).slice(0, 15)) out.push(`- ${p.name} — \`${p.path}\``);
+		return out.join('\n');
+	}
+	if (r.open) {
+		const eq = (r.open.equipment ?? []).map((e: any) => `${e.label}${e.deviceId ? ` (${String(e.deviceId).split(':').pop()?.replace('|', ' ')})` : ''}`).join(' · ');
+		out.push(`### เปิดงาน **${r.open.project}** แล้ว`, `อาคาร ${r.open.counts.buildings} · อุปกรณ์ ${r.open.counts.equipment} · เส้นทางสาย ${r.open.counts.routes}`, eq ? `อุปกรณ์: ${eq}` : '', `ไฟล์งาน: \`${r.open.file}\``, '');
+	} else if (r.project) {
+		out.push(`### งาน **${r.project}**`, '');
+	}
+	if (r.check) {
+		const s = r.check.summary;
+		out.push(`**ผลตรวจแบบ (ก่อนแก้):** ไม่ผ่าน ${s.fail} · เตือน ${s.warn} · ข้อมูล ${s.info}`, '');
+	}
+	if (r.fix) {
+		const f = r.fix;
+		out.push(`**เติมค่าตามมาตรฐานในโปรแกรม:** เตือน ${f.before.warn} → ${f.after.warn} · ไม่ผ่าน ${f.before.fail} → ${f.after.fail}`);
+		for (const st of f.steps ?? []) out.push(`- ${st.kept ? '✅' : '↩️ ย้อนคืน (ผลตรวจแย่ลง)'} ${st.step}: ${st.detail}`);
+		if (f.saved) out.push('', `บันทึกแล้ว (ส่งออกเป็นโฟลเดอร์ใหม่ ไม่ทับงานเดิม): ${f.saved}`);
+		const decide = (f.remaining ?? []).filter((x: any) => x.kind === 'decide');
+		const noField = (f.remaining ?? []).filter((x: any) => x.kind === 'no-field');
+		if (decide.length) {
+			out.push('', `**ต้องให้ลุงพีตัดสินใจ/ใส่ข้อมูลหน้างาน (${decide.length} ข้อ)** — โปรแกรมไม่มีค่ามาตรฐานให้เติมเอง`);
+			decide.forEach((x: any, i: number) => out.push(`${i + 1}. ${sevTh(x.sev)} ${x.msg}${x.remedy ? ` → ${x.remedy}` : ''}`));
+		}
+		if (noField.length) {
+			const uniq = [...new Set(noField.map((x: any) => x.msg))];
+			out.push('', `**โปรแกรมยังไม่มีช่องให้กรอก (${noField.length} ข้อ)** — ต้องแก้โค้ด ASC Studio ไม่ใช่ข้อมูลงาน`);
+			uniq.forEach((m) => out.push(`- ${m}`));
+		}
+		out.push('');
+	} else if (r.check) {
+		const items = (r.check.findings ?? []).filter((x: any) => x.sev !== 'INFO');
+		items.slice(0, 25).forEach((x: any, i: number) => out.push(`${i + 1}. ${sevTh(x.sev)} ${x.msg}`));
+		if (items.length) out.push('', 'สั่ง "แก้ข้อมูลตามมาตรฐาน" เพื่อให้ผมเติมค่าที่โปรแกรมรองรับ', '');
+	}
+	if (r.check_after) {
+		const s = r.check_after.summary;
+		out.push(`**ผลตรวจหลังแก้:** ไม่ผ่าน ${s.fail} · เตือน ${s.warn} · ข้อมูล ${s.info}`, '');
+	}
+	if (r.construct) {
+		out.push(`**เปิดหน้าแบบก่อสร้างแล้ว** ในหน้าต่าง ASC Studio ของผู้ช่วย`, `ภาพหน้าจอ: ${fileLink(r.construct.screenshot)}`);
+	} else if (r.shot_open) {
+		out.push(`ภาพหน้าจอ: ${fileLink(r.shot_open)}`);
+	}
+	return out.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
+}
+
+async function handleAscsIntent(intent: AscsIntent, prompt: string, stream: vscode.ChatResponseStream, token: vscode.CancellationToken): Promise<vscode.ChatResult> {
+	const agent = await findAscsAgent();
+	if (!agent) {
+		const message = `ไม่พบ ascs_agent.py (ค้นที่ <ไดรฟ์>:\\${ASCS_AGENT_REL}) — ตั้งค่า copilotAgentBridge.ascsAgentScript`;
+		stream.markdown(message);
+		await logBridge({ kind: 'ascs', prompt, ok: false, error: message });
+		return { errorDetails: { message } };
+	}
+	const args = ascsAgentArgs(intent);
+	stream.progress('กำลังสั่งงาน ASC Studio…');
+	const run = await runAscsAgent(agent, args, (line) => stream.progress(line.replace(/^[·\s]+/, '')), token);
+	stream.markdown(renderAscsResult(intent, run));
+	await logBridge({ kind: 'ascs', prompt, args, ok: run.ok, error: run.error, summary: run.result?.check_after?.summary ?? run.result?.check?.summary });
+	return run.ok ? {} : { errorDetails: { message: run.error ?? 'ascs_agent failed' } };
+}
+
 function createBridgeChatHandler(): vscode.ChatRequestHandler {
 	return async (request, context, stream, token) => {
 		// "Open X" is handled directly, without any model: free fallback models often refuse to call
 		// tools ("I'm an AI, I can't open programs"), and this must keep working even when every
 		// model is out of credit.
+		// ASC Studio jobs (open project · check equipment · fix to program standards · construction drawings)
+		// run the Playwright driver in design-auto directly, for the same reason.
+		const ascsIntent = parseAscsIntent(request.prompt);
+		if (ascsIntent) {
+			return handleAscsIntent(ascsIntent, request.prompt, stream, token);
+		}
 		const openIntent = parseOpenIntent(request.prompt);
 		if (openIntent) {
 			const match = bestShortcutMatch(openIntent, await listShortcuts());

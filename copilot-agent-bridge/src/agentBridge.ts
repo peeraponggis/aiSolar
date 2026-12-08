@@ -243,3 +243,65 @@ export function fallbackCandidates(agent: Pick<AgentRequest, 'fallbacks' | 'allo
 		return true;
 	});
 }
+
+/**
+ * ASC Studio job requests (v0.0.14): "open project X, check the equipment, fix what is missing, show the
+ * construction drawings". Handled by the Playwright driver in design-auto (scripts/ascs-agent/ascs_agent.py)
+ * without a model, because free models will not call tools.
+ */
+export interface AscsIntent {
+	/** Project name to open (partial match); undefined = keep working on the project already open. */
+	project?: string;
+	check: boolean;
+	fix: boolean;
+	construct: boolean;
+	list: boolean;
+}
+
+const ASCS_WORD = /(asc\s*studio|ascs|asc\b|โปรแกรม\s*asc|งาน|โครงการ|project)/i;
+const ASCS_CHECK = /(ตรวจ|เช็ค|เช็ก|check|inspect|verify)/i;
+const ASCS_FIX = /(แก้|เติม|ปรับ|ซ่อม|fix|complete|ข้อมูลไหน\s*ไม่)/i;
+const ASCS_CONSTRUCT = /(แบบก่อสร้าง|for\s*construct|construction\s*drawing)/i;
+const ASCS_LIST = /(รายการงาน|งานทั้งหมด|มีงานอะไร|list\s+projects?)/i;
+const ASCS_OPEN_PROJECT = /(?:เปิด|open)\s*(?:งาน|โครงการ|project)\s*(?:ค้าง|เดิม|ล่าสุด)?\s*["“]?([^"”\s,]+?)(?=["”]|\s|,|ให้|แล้ว|และ|ตรวจ|แก้|เติม|แสดง|เปิด|$)/i;
+const ASCS_NAMED = /(?:งาน|โครงการ|project)\s*(?:ค้าง|เดิม)?\s*["“]?((?:บ้าน|อาคาร|โรงงาน|ฟาร์ม|คุณ)[^"”\s,]+?)(?=["”]|\s|,|ให้|แล้ว|และ|ตรวจ|แก้|เติม|แสดง|เปิด|$)/i;
+
+export function parseAscsIntent(prompt: string): AscsIntent | undefined {
+	const text = prompt.trim();
+	if (!text || !ASCS_WORD.test(text)) {
+		return undefined;
+	}
+	const named = ASCS_OPEN_PROJECT.exec(text) ?? ASCS_NAMED.exec(text);
+	const project = named?.[1]?.trim() || undefined;
+	const intent: AscsIntent = {
+		project,
+		check: ASCS_CHECK.test(text),
+		fix: ASCS_FIX.test(text),
+		construct: ASCS_CONSTRUCT.test(text),
+		list: ASCS_LIST.test(text),
+	};
+	// Needs a real job: a named project, or a check/fix/construction-drawing request about the open project.
+	if (!intent.project && !intent.check && !intent.fix && !intent.construct && !intent.list) {
+		return undefined;
+	}
+	// "เปิด ASC Studio" (just the program) stays with the open-program fast path.
+	if (!intent.project && !intent.list && !/(งาน|โครงการ|project|อุปกรณ์|แบบ)/i.test(text)) {
+		return undefined;
+	}
+	if (intent.fix) {
+		intent.check = true;
+	}
+	return intent;
+}
+
+/** Arguments for ascs_agent.py for one intent (run = open if named → check → fix → construction drawings). */
+export function ascsAgentArgs(intent: AscsIntent): string[] {
+	if (intent.list && !intent.project && !intent.check && !intent.fix && !intent.construct) {
+		return ['list'];
+	}
+	const args = ['run'];
+	if (intent.project) args.push('--project', intent.project);
+	if (intent.fix) args.push('--fix');
+	if (intent.construct) args.push('--construct');
+	return args;
+}

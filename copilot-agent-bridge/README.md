@@ -21,6 +21,14 @@ Type `@bridge <your message>` directly in Copilot Chat instead of a plain messag
 
 This does not change the normal (non-`@bridge`) chat — VS Code's own model selection has no extension hook for automatic mid-conversation failover, so a plain message still stops at the "monthly credit limit" card and needs a manual model switch.
 
+### ASC Studio jobs (0.0.14)
+
+Requests about ASC Studio projects ("เปิดงาน <name>", ตรวจ/แก้/เติม, แบบก่อสร้าง, "มีงานอะไรบ้าง") skip the model and run
+`<drive>:\LocalAIiSolar\design-auto\scriptsscs-agentscs_agent.py` with design-auto's `.venv` Python. The script drives
+a visible Edge window of ASC Studio through Playwright (same commands as the app's buttons), re-checks after every data change,
+undoes changes that make the check worse, saves with the app's "export all" (new folder, the original is untouched) and opens the
+construction-drawing set. Settings: `copilotAgentBridge.ascsAgentScript`, `copilotAgentBridge.ascsPython`.
+
 ## Data Handling
 
 The extension reads provider IDs from installed extension manifests and model metadata from the VS Code Language Model API. It does not read workspace files, provider settings, API keys, or credentials. Delegation sends only the `task` text passed by Copilot to the selected provider model. A confirmation preview is shown before requests are sent; providers may run locally or online. Results are returned to Copilot and are not saved by this extension.
