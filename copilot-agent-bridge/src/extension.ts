@@ -51,6 +51,22 @@ interface CandidateAttemptFailure {
 	attempts: string[];
 }
 
+// A single misbehaving provider extension (hung network call, a sign-in flow silently waiting
+// for user interaction, etc.) must never be able to freeze the whole chat turn at "Thinking"
+// forever — every call out to vscode.lm / a provider model is bounded by one of these.
+const MODEL_LOOKUP_TIMEOUT_MS = 8000;
+const MODEL_RESPONSE_TIMEOUT_MS = 45000;
+
+function withTimeout<T>(promise: PromiseLike<T>, ms: number, message: string): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error(message)), ms);
+		promise.then(
+			(value) => { clearTimeout(timer); resolve(value); },
+			(error) => { clearTimeout(timer); reject(error); }
+		);
+	});
+}
+
 /**
  * Sends `messages` to each candidate model in order (stopping at the first one that returns
  * non-empty text), so a request keeps working when the primary model is out of quota, disabled,
@@ -74,7 +90,11 @@ async function tryCandidatesInOrder(
 			continue;
 		}
 		try {
-			const models = await vscode.lm.selectChatModels({ vendor: candidate.vendor, id: candidate.modelId });
+			const models = await withTimeout(
+				vscode.lm.selectChatModels({ vendor: candidate.vendor, id: candidate.modelId }),
+				MODEL_LOOKUP_TIMEOUT_MS,
+				`${candidate.vendor}/${candidate.modelId}: timed out looking up the model`
+			);
 			const model = models.find((candidateModel) =>
 				candidateModel.vendor === candidate.vendor && candidateModel.id === candidate.modelId);
 			if (!model) {
@@ -82,18 +102,22 @@ async function tryCandidatesInOrder(
 				continue;
 			}
 
-			const response = await model.sendRequest(messages, { justification }, token);
-			let text = '';
-			for await (const fragment of response.text) {
-				if (token.isCancellationRequested) {
-					break;
+			const text = await withTimeout((async () => {
+				const response = await model.sendRequest(messages, { justification }, token);
+				let collected = '';
+				for await (const fragment of response.text) {
+					if (token.isCancellationRequested) {
+						break;
+					}
+					collected += fragment;
+					if (collected.length >= MAX_RESPONSE_CHARS) {
+						collected = `${collected.slice(0, MAX_RESPONSE_CHARS)}\n[Response truncated]`;
+						break;
+					}
 				}
-				text += fragment;
-				if (text.length >= MAX_RESPONSE_CHARS) {
-					text = `${text.slice(0, MAX_RESPONSE_CHARS)}\n[Response truncated]`;
-					break;
-				}
-			}
+				return collected;
+			})(), MODEL_RESPONSE_TIMEOUT_MS, `${candidate.vendor}/${candidate.modelId}: timed out waiting for a response`);
+
 			if (text.trim()) {
 				const usedFallback = !primary || candidate.vendor !== primary.vendor || candidate.modelId !== primary.modelId;
 				return { text: text.trim(), model, candidate, usedFallback };
@@ -111,28 +135,33 @@ async function tryCandidatesInOrder(
 	return { attempts };
 }
 
-/** Builds the ordered candidate list for an automatic-fallback chat turn: the model currently
- * selected in the UI, then the free-model defaults, then every other discovered installed model. */
-async function chatFallbackCandidates(
-	primary: FallbackModel | undefined,
-	providers: Map<string, Set<string>>
-): Promise<FallbackModel[]> {
+/** Every other installed provider's models, discovered on demand. This is the expensive,
+ * last-resort fallback stage: each vendor's lookup is time-boxed and failures are skipped
+ * individually so one broken provider extension can't block (or hang) discovery of the rest. */
+async function discoverAllInstalledModels(providers: Map<string, Set<string>>): Promise<FallbackModel[]> {
 	const candidateMap = new Map<string, FallbackModel>();
-	if (primary) {
-		candidateMap.set(`${primary.vendor}/${primary.modelId}`, primary);
-	}
-	for (const fallback of DEFAULT_FALLBACKS) {
-		candidateMap.set(`${fallback.vendor}/${fallback.modelId}`, fallback);
-	}
 	for (const vendor of providers.keys()) {
-		const models = await vscode.lm.selectChatModels({ vendor });
-		for (const model of models
-			.filter((candidate) => candidate.vendor === vendor)
-			.sort((modelA, modelB) => modelA.name.localeCompare(modelB.name))) {
-			candidateMap.set(`${model.vendor}/${model.id}`, { vendor: model.vendor, modelId: model.id });
+		try {
+			const models = await withTimeout(
+				vscode.lm.selectChatModels({ vendor }),
+				MODEL_LOOKUP_TIMEOUT_MS,
+				`${vendor}: timed out listing models`
+			);
+			for (const model of models
+				.filter((candidate) => candidate.vendor === vendor)
+				.sort((modelA, modelB) => modelA.name.localeCompare(modelB.name))) {
+				candidateMap.set(`${model.vendor}/${model.id}`, { vendor: model.vendor, modelId: model.id });
+			}
+		} catch {
+			// Skip a vendor whose model listing fails or times out; the rest can still be tried.
+			continue;
 		}
 	}
 	return [...candidateMap.values()];
+}
+
+function withoutCandidates(candidates: readonly FallbackModel[], exclude: ReadonlySet<string>): FallbackModel[] {
+	return candidates.filter((candidate) => !exclude.has(`${candidate.vendor}/${candidate.modelId}`));
 }
 
 function chatHistoryMessages(context: vscode.ChatContext): vscode.LanguageModelChatMessage[] {
@@ -158,27 +187,50 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 		const primary: FallbackModel | undefined = request.model
 			? { vendor: request.model.vendor, modelId: request.model.id }
 			: undefined;
-		const candidates = await chatFallbackCandidates(primary, providers);
 		const messages = [...chatHistoryMessages(context), vscode.LanguageModelChatMessage.User(request.prompt)];
+		const justification = 'Answer this chat message, automatically trying a free fallback model if the primary one is unavailable or out of quota.';
 
-		const result = await tryCandidatesInOrder(
-			candidates,
-			primary,
-			providers,
-			messages,
-			'Answer this chat message, automatically trying a free fallback model if the primary one is unavailable or out of quota.',
-			token
-		);
-
-		if ('text' in result) {
-			stream.markdown(result.text);
-			if (result.usedFallback) {
-				stream.markdown(`\n\n---\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
+		// Staged, cheapest-first: only pay for the expensive "discover every installed model"
+		// step if the primary model AND the fixed free-model defaults both failed.
+		const tried = new Set<string>();
+		const attempts: string[] = [];
+		const cheapStages: FallbackModel[][] = [primary ? [primary] : [], [...DEFAULT_FALLBACKS]];
+		for (const stage of cheapStages) {
+			if (token.isCancellationRequested) {
+				break;
 			}
-			return {};
+			const remaining = withoutCandidates(stage, tried);
+			if (!remaining.length) {
+				continue;
+			}
+			for (const candidate of remaining) {
+				tried.add(`${candidate.vendor}/${candidate.modelId}`);
+			}
+			const result = await tryCandidatesInOrder(remaining, primary, providers, messages, justification, token);
+			if ('text' in result) {
+				stream.markdown(result.text);
+				if (result.usedFallback) {
+					stream.markdown(`\n\n---\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
+				}
+				return {};
+			}
+			attempts.push(...result.attempts);
 		}
 
-		stream.markdown(`ลองทุกโมเดลที่มีแล้วไม่สำเร็จเลย:\n${result.attempts.map((attempt) => `- ${attempt}`).join('\n')}`);
+		if (!token.isCancellationRequested) {
+			const discovered = withoutCandidates(await discoverAllInstalledModels(providers), tried);
+			if (discovered.length) {
+				const result = await tryCandidatesInOrder(discovered, primary, providers, messages, justification, token);
+				if ('text' in result) {
+					stream.markdown(result.text);
+					stream.markdown(`\n\n---\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
+					return {};
+				}
+				attempts.push(...result.attempts);
+			}
+		}
+
+		stream.markdown(`ลองทุกโมเดลที่มีแล้วไม่สำเร็จเลย:\n${attempts.map((attempt) => `- ${attempt}`).join('\n')}`);
 		return { errorDetails: { message: 'All candidate models failed.' } };
 	};
 }
@@ -270,46 +322,22 @@ class DelegateTool implements vscode.LanguageModelTool<{ agents: AgentRequest[] 
 		const agents = parseAgentRequests(options.input);
 		const providers = installedProviders();
 		const results = await Promise.all(agents.map(async (agent) => {
-			const fallbacks = fallbackCandidates(agent);
-			const explicitCandidates = [
-				{ vendor: agent.vendor, modelId: agent.modelId },
-				...fallbacks,
-			];
-			const candidateMap = new Map<string, { vendor: string; modelId: string }>();
-			for (const candidate of explicitCandidates) {
-				candidateMap.set(`${candidate.vendor}/${candidate.modelId}`, candidate);
-			}
+			const primary: FallbackModel = { vendor: agent.vendor, modelId: agent.modelId };
+			const explicitCandidates = [primary, ...fallbackCandidates(agent)];
+			const tried = new Set<string>(explicitCandidates.map((candidate) => `${candidate.vendor}/${candidate.modelId}`));
+			const messages = [vscode.LanguageModelChatMessage.User(buildAgentPrompt(agent))];
+			const justification = `Delegate a ${agent.role} task, with fallback enabled.`;
 
-			if (agent.allowAutoFallback !== false) {
-				const vendorIds = new Set([
-					'ollama-bridge',
-					agent.vendor,
-					...fallbacks.map((fallback) => fallback.vendor),
-					...providers.keys(),
-				]);
-				for (const vendor of vendorIds) {
-					if (!providers.has(vendor)) {
-						continue;
-					}
-					const models = await vscode.lm.selectChatModels({ vendor });
-					for (const model of models
-						.filter((candidate) => candidate.vendor === vendor)
-						.sort((modelA, modelB) => modelA.name.localeCompare(modelB.name))) {
-						candidateMap.set(`${model.vendor}/${model.id}`, { vendor: model.vendor, modelId: model.id });
-					}
+			let result = await tryCandidatesInOrder(explicitCandidates, primary, providers, messages, justification, token);
+			if (!('text' in result) && agent.allowAutoFallback !== false && !token.isCancellationRequested) {
+				const discovered = withoutCandidates(await discoverAllInstalledModels(providers), tried);
+				if (discovered.length) {
+					const discoveredResult = await tryCandidatesInOrder(discovered, primary, providers, messages, justification, token);
+					result = 'text' in discoveredResult
+						? discoveredResult
+						: { attempts: [...result.attempts, ...discoveredResult.attempts] };
 				}
 			}
-
-			const candidates = [...candidateMap.values()];
-			const primary = { vendor: agent.vendor, modelId: agent.modelId };
-			const result = await tryCandidatesInOrder(
-				candidates,
-				primary,
-				providers,
-				[vscode.LanguageModelChatMessage.User(buildAgentPrompt(agent))],
-				`Delegate a ${agent.role} task, with fallback enabled.`,
-				token
-			);
 
 			if ('text' in result) {
 				const header = result.usedFallback
