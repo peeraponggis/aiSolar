@@ -3,7 +3,7 @@
   "publisher": "local",
   "displayName": "copilot-agent-bridge",
   "description": "Delegate tasks to installed VS Code AI model providers from Copilot agent mode.",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "engines": {
     "vscode": "^1.139.0"
   },

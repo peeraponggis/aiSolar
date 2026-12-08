@@ -12,6 +12,8 @@ import {
 	parseAgentRequests,
 	parseOpenIntent,
 	ascsAgentArgs,
+	BRIDGE_CAPABILITIES_MD,
+	isCapabilityQuestion,
 	parseAscsIntent,
 	type AgentRequest,
 	type AscsIntent,
@@ -549,6 +551,11 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 		// model is out of credit.
 		// ASC Studio jobs (open project · check equipment · fix to program standards · construction drawings)
 		// run the Playwright driver in design-auto directly, for the same reason.
+		if (isCapabilityQuestion(request.prompt)) {
+			stream.markdown(BRIDGE_CAPABILITIES_MD);
+			await logBridge({ kind: 'help', prompt: request.prompt, ok: true });
+			return {};
+		}
 		const ascsIntent = parseAscsIntent(request.prompt);
 		if (ascsIntent) {
 			return handleAscsIntent(ascsIntent, request.prompt, stream, token);

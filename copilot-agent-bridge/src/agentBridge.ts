@@ -258,6 +258,8 @@ export interface AscsIntent {
 	list: boolean;
 }
 
+/** Solar-design words that make "ตรวจ…/แก้…" an ASC Studio job even without "งาน" (ลุงพี typed "ตรวจสายไฟ", 9 Dec 2026). */
+const ASCS_DOMAIN = /(สายไฟ|สาย\s*(?:dc|ac|แผง|แบตเตอรี่)|อุปกรณ์|อินเวอร์เตอร์|inverter|แผงโซลาร์|แบตเตอรี่|ตู้\s*(?:smdb|mdb)|แบบก่อสร้าง|ตรวจแบบ)/i;
 const ASCS_WORD = /(asc\s*studio|ascs|asc\b|โปรแกรม\s*asc|งาน|โครงการ|project)/i;
 const ASCS_CHECK = /(ตรวจ|เช็ค|เช็ก|check|inspect|verify)/i;
 const ASCS_FIX = /(แก้|เติม|ปรับ|ซ่อม|fix|complete|ข้อมูลไหน\s*ไม่)/i;
@@ -268,7 +270,7 @@ const ASCS_NAMED = /(?:งาน|โครงการ|project)\s*(?:ค้า�
 
 export function parseAscsIntent(prompt: string): AscsIntent | undefined {
 	const text = prompt.trim();
-	if (!text || !ASCS_WORD.test(text)) {
+	if (!text || !(ASCS_WORD.test(text) || ASCS_DOMAIN.test(text))) {
 		return undefined;
 	}
 	const named = ASCS_OPEN_PROJECT.exec(text) ?? ASCS_NAMED.exec(text);
@@ -285,7 +287,7 @@ export function parseAscsIntent(prompt: string): AscsIntent | undefined {
 		return undefined;
 	}
 	// "เปิด ASC Studio" (just the program) stays with the open-program fast path.
-	if (!intent.project && !intent.list && !/(งาน|โครงการ|project|อุปกรณ์|แบบ)/i.test(text)) {
+	if (!intent.project && !intent.list && !/(งาน|โครงการ|project|แบบ)/i.test(text) && !ASCS_DOMAIN.test(text)) {
 		return undefined;
 	}
 	if (intent.fix) {
@@ -305,3 +307,25 @@ export function ascsAgentArgs(intent: AscsIntent): string[] {
 	if (intent.construct) args.push('--construct');
 	return args;
 }
+
+/** "ทำอะไรได้บ้าง" — answered from this list instead of a model, which guesses (and wrongly says it cannot act). */
+const CAPABILITY_QUESTION = /^(?:แล้ว|ตกลง|สรุป)?\s*(?:คุณ|bridge|@bridge)?\s*(?:ทำอะไรได้|ช่วยอะไรได้|ใช้ทำอะไร|มีคำสั่งอะไร|สั่งอะไรได้|what can you do|help\b|ช่วยเหลือ)/i;
+
+export function isCapabilityQuestion(prompt: string): boolean {
+	return CAPABILITY_QUESTION.test(prompt.trim());
+}
+
+export const BRIDGE_CAPABILITIES_MD = [
+	'**@bridge ทำได้จริง (ไม่ต้องใช้เครดิต AI):**',
+	'',
+	'1. **เปิดโปรแกรม** จาก Desktop / Start Menu — เช่น `เปิด ASC Studio` · `เปิด LM Studio`',
+	'2. **สั่งงาน ASC Studio** (คุมหน้าต่างโปรแกรมด้วย Playwright):',
+	'   - `เปิดงาน <ชื่องาน>` — เปิดงานที่บันทึกไว้',
+	'   - `ตรวจสายไฟ` / `ตรวจอุปกรณ์` / `ตรวจแบบ` — ตรวจตามเงื่อนไขของโปรแกรม (งานที่เปิดอยู่)',
+	'   - `แก้ข้อมูลตามมาตรฐาน` — เติมค่าที่โปรแกรมมีมาตรฐาน ตรวจซ้ำทุกขั้น แย่ลงย้อนคืน แล้วบันทึกเป็นโฟลเดอร์ใหม่',
+	'   - `แสดงแบบก่อสร้าง` — เปิดหน้ารายงาน ชุดแบบก่อสร้าง',
+	'   - `ASC Studio มีงานอะไรบ้าง` — รายการงานล่าสุด',
+	'   - รวมในประโยคเดียวได้ เช่น `เปิดงาน บ้านพีรดา ตรวจอุปกรณ์ แก้ข้อมูลตามมาตรฐาน แสดงแบบก่อสร้าง`',
+	'',
+	'**ใช้โมเดล AI (สลับไปโมเดลฟรีเองเมื่อเครดิตหมด):** ถาม-ตอบ อธิบาย เขียนโค้ด และเรียกเครื่องมือรันคำสั่งในเทอร์มินัล (ขออนุญาตก่อนทุกครั้ง)',
+].join('\n');

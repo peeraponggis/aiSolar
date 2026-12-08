@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { ascsAgentArgs, bestShortcutMatch, buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, parseAscsIntent, parseOpenIntent, type ShortcutEntry } from '../agentBridge';
+import { ascsAgentArgs, bestShortcutMatch, isCapabilityQuestion, buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, parseAscsIntent, parseOpenIntent, type ShortcutEntry } from '../agentBridge';
 
 const DESKTOP: ShortcutEntry[] = [
 	'ASC Showcase.lnk', 'ASC Studio Architecture.html', 'ASC Studio.lnk', 'ASC ปล่อยรุ่น.lnk', 'ASCS Projects.lnk',
@@ -140,6 +140,17 @@ suite('ASC Studio job intent', () => {
 	test('list projects', () => {
 		const intent = parseAscsIntent('ASC Studio มีงานอะไรบ้าง');
 		assert.deepStrictEqual(intent && ascsAgentArgs(intent), ['list']);
+	});
+	test('solar words without "งาน" still run a check on the open project', () => {
+		assert.deepStrictEqual(ascsAgentArgs(parseAscsIntent('ตรวจสายไฟ')!), ['run']);
+		assert.deepStrictEqual(ascsAgentArgs(parseAscsIntent('ตรวจอุปกรณ์ให้หน่อย')!), ['run']);
+		assert.deepStrictEqual(ascsAgentArgs(parseAscsIntent('แก้สาย DC ตามมาตรฐาน')!), ['run', '--fix']);
+	});
+	test('capability questions are answered from the built-in list', () => {
+		assert.ok(isCapabilityQuestion('แล้วทำอะไรได้'));
+		assert.ok(isCapabilityQuestion('ทำอะไรได้บ้าง'));
+		assert.ok(!isCapabilityQuestion('ทำไม'));
+		assert.ok(!isCapabilityQuestion('ตรวจสายไฟ'));
 	});
 	test('opening the program itself stays with the open-program path', () => {
 		assert.strictEqual(parseAscsIntent('เปิด ASC Studio ที่ Desktop'), undefined);
