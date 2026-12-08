@@ -6,6 +6,13 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [0.0.10] - 2026-12-08 — โดย ลุงพี
+
+- **แก้ไขรายการ `DEFAULT_FALLBACKS` ให้ตรงกับแคตตาล็อก native OpenRouter จริง** — ทดสอบจริงใน VS Code พบว่า `qwen/qwen3.8-27b:free`, `nvidia/nemotron-3-super-120b-a12b:free` และ `openrouter/free` ไม่มีอยู่จริงในแคตตาล็อก (ขึ้น "model unavailable" ทุกครั้ง) ทำให้ `@bridge` เสียเวลาไปกับตัวที่ใช้ไม่ได้จนชน time budget ก่อนจะถึงตัวที่ใช้ได้จริง
+- เปลี่ยนลำดับให้โมเดลที่ยืนยันแล้วว่าใช้ได้จริงและตอบเร็ว (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`) อยู่อันดับแรก ตามด้วย `google/gemma-4-26b-a4b-it:free`, `liquid/lfm-3-1.7b:free`, `google/gemma-4-31b-it:free` — ย้ายโมเดลใหญ่/ช้า (`nvidia/nemotron-3-ultra-550b-a55b:free`, มักตอบช้าจนหมดเวลา) ไปไว้ท้ายคิวก่อนจะลอง Gemini/Ollama
+- ยืนยันด้วยการทดสอบจริงใน VS Code: ตั้งคีย์ OpenRouter ผ่าน "Manage Models" → "Update API Key" แล้ว `@bridge` สลับไปใช้โมเดลฟรีอัตโนมัติสำเร็จเมื่อโมเดลหลักหมดเครดิต
+- ถอนส่วนขยายที่เลิกใช้แล้วออกจากเครื่อง: `ollama-copilot-bridge`, `free-ai-vscode`, `oai2lmapi` พร้อมล้าง setting ที่เกี่ยวข้องใน `settings.json`
+
 ## [0.0.9] - 2026-12-08 — โดย ลุงพี
 
 - **เปลี่ยนโมเดลฟรี default fallback ไปใช้ BYOK ของ Copilot Chat เองโดยตรง** (vendor `openrouter` / `gemini`) แทน `free-ai-vscode` — Copilot Chat ที่มากับ VS Code มี provider "OpenRouter" และ "Google" (Gemini) ในตัวอยู่แล้ว ตั้งผ่านตัวเลือกโมเดลในแชท → "Manage Models…" → ใส่ API key ครั้งเดียว ไม่ต้องพึ่งส่วนขยายอื่นเลย

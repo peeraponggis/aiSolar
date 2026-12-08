@@ -16,11 +16,13 @@ export const DEFAULT_FALLBACKS: readonly FallbackModel[] = [
 	// Native BYOK providers built into VS Code's bundled Copilot Chat extension (vendor ids
 	// "openrouter" / "gemini"), configured once via the chat model picker's "Manage Models..."
 	// with an API key — no separate bridge extension needed for these two.
-	{ vendor: 'openrouter', modelId: 'qwen/qwen3.8-27b:free' },
-	{ vendor: 'openrouter', modelId: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
-	{ vendor: 'openrouter', modelId: 'nvidia/nemotron-3-super-120b-a12b:free' },
+	// Fast, reliably-available free model first (confirmed working in live testing).
+	{ vendor: 'openrouter', modelId: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free' },
+	{ vendor: 'openrouter', modelId: 'google/gemma-4-26b-a4b-it:free' },
+	{ vendor: 'openrouter', modelId: 'liquid/lfm-3-1.7b:free' },
 	{ vendor: 'openrouter', modelId: 'google/gemma-4-31b-it:free' },
-	{ vendor: 'openrouter', modelId: 'openrouter/free' },
+	// Large/slow model kept as a late-stage fallback only; it can take long enough to time out.
+	{ vendor: 'openrouter', modelId: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
 	{ vendor: 'gemini', modelId: 'gemini-3.5-flash-lite' },
 	// Local Ollama model, used last since it does not require network or credits.
 	{ vendor: 'ollama-bridge', modelId: 'qwen2.5-coder:7b' },
