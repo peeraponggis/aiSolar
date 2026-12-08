@@ -1,0 +1,161 @@
+{
+  "name": "copilot-agent-bridge",
+  "publisher": "local",
+  "displayName": "copilot-agent-bridge",
+  "description": "Delegate tasks to installed VS Code AI model providers from Copilot agent mode.",
+  "version": "0.0.5",
+  "engines": {
+    "vscode": "^1.139.0"
+  },
+  "activationEvents": [],
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languageModelTools": [
+      {
+        "name": "agent_bridge_list_providers",
+        "displayName": "List AI Provider Extensions",
+        "toolReferenceName": "agentBridgeProviders",
+        "userDescription": "List installed extensions that provide chat models.",
+        "modelDescription": "Lists installed VS Code extensions that contribute language model chat providers. It does not send prompts or inspect credentials.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_list_models",
+        "displayName": "List Models From Provider",
+        "toolReferenceName": "agentBridgeModels",
+        "userDescription": "List chat models from one installed provider extension.",
+        "modelDescription": "Lists model IDs for one provider vendor. Call the provider extensions tool first to obtain an installed vendor. This does not send a prompt to a model.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "vendor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "Exact vendor ID returned by the provider extensions tool."
+            }
+          },
+          "required": [
+            "vendor"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_delegate",
+        "displayName": "Delegate to Provider Agents",
+        "toolReferenceName": "delegateToProviderAgents",
+        "userDescription": "Send explicit tasks to up to four selected provider models in parallel.",
+        "modelDescription": "Sends only each supplied task to the selected installed provider model. It does not read workspace files, settings, or API keys. Use exact vendor and model IDs from the list tools. Use no more than four agents and do not include secrets or customer data. If a request fails or exhausts quota, it tries explicit fallbacks, then local ollama-bridge/qwen2.5-coder:7b, then every other available installed provider/model unless disabled. A confirmation preview is shown before sending; providers may be local or online.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "agents": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "description": "Independent specialist tasks to send in parallel.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "vendor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "modelId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240
+                  },
+                  "role": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "task": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 5000
+                  },
+                  "fallbacks": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "description": "Models to try in order when the primary model fails because of quota, credits, availability, or permissions.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "vendor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240
+                        }
+                      },
+                      "required": [
+                        "vendor",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "allowAutoFallback": {
+                    "type": "boolean",
+                    "description": "When true, discover available models from the primary and fallback vendors after a failure."
+                  }
+                },
+                "required": [
+                  "vendor",
+                  "modelId",
+                  "role",
+                  "task"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "agents"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src",
+    "test": "vscode-test"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "24.x",
+    "@types/vscode": "1.138.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.0.0",
+    "eslint": "^10.5.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.61.1"
+  },
+  "overrides": {
+    "diff": "^8.0.4",
+    "serialize-javascript": "^7.0.6"
+  }
+}

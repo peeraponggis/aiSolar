@@ -1,0 +1,28 @@
+# Change Log
+
+All notable changes to the "copilot-agent-bridge" extension will be documented in this file.
+
+Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
+
+## [Unreleased]
+
+## [0.0.5] - 2026-12-08 — โดย ลุงพี
+
+- แก้บั๊ก syntax error ที่ทำให้ไฟล์ `agentBridge.ts` คอมไพล์ไม่ผ่าน (ตัวอักษรเพี้ยนหน้า `export const DEFAULT_FALLBACKS`)
+- เพิ่มโมเดลฟรีจาก OpenRouter ผ่านส่วนขยาย **AI Free VSCode for Copilot Chat** (`custom:openrouter/qwen/qwen3.8-27b:free`, `custom:openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`, `custom:openrouter/nvidia/nemotron-3-super-120b-a12b:free`, `custom:openrouter/google/gemma-4-31b-it:free`, `custom:openrouter/openrouter/free`) เป็นค่า fallback เริ่มต้น ก่อนลงไปที่โมเดล Ollama ในเครื่อง — ทำให้ delegate ยังทำงานต่อได้แม้ Copilot จะหมดเครดิตรายเดือน
+- ตั้งค่า VS Code `settings.json` ให้ส่วนขยาย **AI Free VSCode for Copilot Chat** (`appsganin.free-ai-vscode`) รู้จักผู้ให้บริการฟรี 3 ราย (OpenRouter 18 โมเดลฟรี, Google Gemini, Groq) ผ่าน `freeAI.custom.providers` — โมเดลเหล่านี้จะโผล่ในตัวเลือกโมเดลของ Copilot Chat โดยตรง (ต้องใส่ API key เองครั้งเดียวผ่านคำสั่ง "AI Free VSCode — Open Settings")
+
+- Add provider discovery and model listing tools for installed VS Code provider extensions.
+- Add user-confirmed parallel delegation to up to four selected provider models.
+
+## [0.0.2] - 2026-12-08
+
+- Add ordered fallback models for each delegated task.
+- Automatically retry quota-exhausted, unavailable, or failed requests with discovered alternatives.
+- Add per-agent `allowAutoFallback` control and fallback attempt reporting.
+
+## [0.0.4] - 2026-12-08
+
+- Add local Ollama `qwen2.5-coder:7b` as the default fallback.
+- Automatically try every available installed provider/model after explicit and local fallbacks.
+- Add deduplicated fallback candidate ordering and test coverage.
