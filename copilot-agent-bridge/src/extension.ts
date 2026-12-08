@@ -296,7 +296,6 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 		const primary: FallbackModel | undefined = request.model
 			? { vendor: request.model.vendor, modelId: request.model.id }
 			: undefined;
-		const messages = [...chatHistoryMessages(context), vscode.LanguageModelChatMessage.User(request.prompt)];
 		const justification = 'Answer this chat message, automatically trying a free fallback model if the primary one is unavailable or out of quota. May call this extension\'s own tools, including running a shell command, to actually carry out the request instead of only describing the steps.';
 		const deadline = Date.now() + CHAT_HANDLER_DEADLINE_MS;
 		const onAttempt = (candidate: FallbackModel) => stream.progress(`กำลังลอง ${candidate.vendor}/${candidate.modelId}…`);
@@ -308,6 +307,18 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 				onToolCall: (name) => stream.progress(`กำลังเรียกใช้เครื่องมือ ${name}…`),
 			}
 			: undefined;
+		// There is no "system" role in the chat message API, and the `justification` string above is
+		// only shown to the user in a permission prompt — it is never sent to the model. Weaker/free
+		// models otherwise tend to just describe the steps in text instead of calling a tool, so the
+		// instruction to actually act has to be a real message in the conversation itself.
+		const toolInstruction = agentTools
+			? [vscode.LanguageModelChatMessage.User(
+				'You have tools available, including agent_bridge_run_command, which runs a real shell command on the user\'s own machine and returns its output. ' +
+				'When the user asks you to open an application, run a script, check or change something on their machine, or otherwise take an action, you must call the appropriate tool yourself and report what actually happened — do not just describe the steps for the user to do manually. ' +
+				'Only answer in plain text, with no tool call, when the request is a question that does not require taking an action.'
+			)]
+			: [];
+		const messages = [...toolInstruction, ...chatHistoryMessages(context), vscode.LanguageModelChatMessage.User(request.prompt)];
 
 		// Staged, cheapest-first: only pay for the expensive "discover every installed model"
 		// step if the primary model AND the fixed free-model defaults both failed.
