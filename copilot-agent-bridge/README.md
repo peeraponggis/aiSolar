@@ -10,6 +10,12 @@ VS Code extension tools that let Copilot Agent mode consult chat models contribu
 
 Use the first two tools to discover exact vendor and model IDs, then ask Copilot to delegate independent review or analysis tasks. The coordinator receives each result and decides what to do next.
 
+## `@bridge` chat participant
+
+Type `@bridge <your message>` directly in Copilot Chat instead of a plain message. It sends your message (plus the visible chat history) to whichever model is currently selected in the UI; if that model errors (out of quota, disabled, unavailable), it automatically retries the free-model defaults and then every other installed model, in order, until one answers — so the conversation keeps going without you having to reselect a model by hand. A reply that came from a fallback model says so at the bottom.
+
+This does not change the normal (non-`@bridge`) chat — VS Code's own model selection has no extension hook for automatic mid-conversation failover, so a plain message still stops at the "monthly credit limit" card and needs a manual model switch.
+
 ## Data Handling
 
 The extension reads provider IDs from installed extension manifests and model metadata from the VS Code Language Model API. It does not read workspace files, provider settings, API keys, or credentials. Delegation sends only the `task` text passed by Copilot to the selected provider model. A confirmation preview is shown before requests are sent; providers may run locally or online. Results are returned to Copilot and are not saved by this extension.

@@ -3,7 +3,7 @@
   "publisher": "local",
   "displayName": "copilot-agent-bridge",
   "description": "Delegate tasks to installed VS Code AI model providers from Copilot agent mode.",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "engines": {
     "vscode": "^1.139.0"
   },
@@ -13,6 +13,15 @@
   ],
   "main": "./out/extension.js",
   "contributes": {
+    "chatParticipants": [
+      {
+        "id": "copilotAgentBridge.bridge",
+        "name": "bridge",
+        "fullName": "Agent Bridge",
+        "description": "Chat like normal, but automatically fall back to a free/local model if the primary one is out of quota or unavailable.",
+        "isSticky": true
+      }
+    ],
     "languageModelTools": [
       {
         "name": "agent_bridge_list_providers",
