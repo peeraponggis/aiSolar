@@ -7,12 +7,15 @@ VS Code extension tools that let Copilot Agent mode consult chat models contribu
 - `agentBridgeProviders` lists installed extensions that contribute language model chat providers.
 - `agentBridgeModels` lists models for one provider vendor.
 - `delegateToProviderAgents` sends up to four explicit tasks to selected models concurrently.
+- `agentBridgeRunCommand` runs a single shell command on this machine and returns stdout/stderr/exit code. Always shown to the user for confirmation before running. Only available to the `@bridge` chat participant below (not to delegated sub-agents).
 
 Use the first two tools to discover exact vendor and model IDs, then ask Copilot to delegate independent review or analysis tasks. The coordinator receives each result and decides what to do next.
 
 ## `@bridge` chat participant
 
 Type `@bridge <your message>` directly in Copilot Chat instead of a plain message. It sends your message (plus the visible chat history) to whichever model is currently selected in the UI; if that model errors (out of quota, disabled, unavailable), it automatically retries the free-model defaults and then every other installed model, in order, until one answers — so the conversation keeps going without you having to reselect a model by hand. A reply that came from a fallback model says so at the bottom.
+
+`@bridge` can also call this extension's own tools while answering, including `agentBridgeRunCommand` — so it can actually open an app, run a script, or query the system instead of only describing the steps, the same way Copilot's own agent mode does. Every command still goes through VS Code's normal tool-confirmation dialog, showing the exact command before it runs.
 
 This does not change the normal (non-`@bridge`) chat — VS Code's own model selection has no extension hook for automatic mid-conversation failover, so a plain message still stops at the "monthly credit limit" card and needs a manual model switch.
 

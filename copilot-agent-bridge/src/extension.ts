@@ -1,3 +1,4 @@
+import * as cp from 'node:child_process';
 import * as vscode from 'vscode';
 import { buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, type AgentRequest, type FallbackModel } from './agentBridge';
 
@@ -5,11 +6,17 @@ const MAX_RESPONSE_CHARS = 8000;
 const PROVIDER_TOOL = 'agent_bridge_list_providers';
 const MODELS_TOOL = 'agent_bridge_list_models';
 const DELEGATE_TOOL = 'agent_bridge_delegate';
+const RUN_COMMAND_TOOL = 'agent_bridge_run_command';
 const CHAT_PARTICIPANT = 'copilotAgentBridge.bridge';
+const BRIDGE_TOOL_PREFIX = 'agent_bridge_';
 
 type EmptyInput = Record<string, never>;
 interface ListModelsInput {
 	vendor: string;
+}
+interface RunCommandInput {
+	command: string;
+	cwd?: string;
 }
 interface ProviderContribution {
 	vendor?: string;
@@ -51,6 +58,87 @@ interface CandidateAttemptFailure {
 	attempts: string[];
 }
 
+/** Lets a candidate model actually call this extension's own tools (including running a shell
+ * command) instead of only describing what the user should do. Only passed in by the `@bridge`
+ * chat participant — `agent_bridge_delegate`'s sub-agents stay text-only advisors by design. */
+interface AgentToolContext {
+	tools: vscode.LanguageModelChatTool[];
+	toolInvocationToken: vscode.ChatParticipantToolToken;
+	onToolCall?: (toolName: string) => void;
+}
+
+const MAX_TOOL_ROUNDS = 6;
+const TOOL_ROUND_TIMEOUT_MS = 30000;
+
+/** Runs one candidate model with tool-calling enabled: feeds its tool calls through
+ * {@link vscode.lm.invokeTool}, feeds the results back, and repeats until the model stops calling
+ * tools, a round cap is hit, or the response is cancelled. */
+async function runModelWithTools(
+	model: vscode.LanguageModelChat,
+	initialMessages: vscode.LanguageModelChatMessage[],
+	justification: string,
+	agentTools: AgentToolContext,
+	token: vscode.CancellationToken
+): Promise<string> {
+	const messages = [...initialMessages];
+	let finalText = '';
+
+	for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+		if (token.isCancellationRequested) {
+			break;
+		}
+		const response = await withTimeout(
+			model.sendRequest(messages, { justification, tools: agentTools.tools }, token),
+			TOOL_ROUND_TIMEOUT_MS,
+			'timed out waiting for a response'
+		);
+
+		let roundText = '';
+		const toolCalls: vscode.LanguageModelToolCallPart[] = [];
+		const streamParts: Array<vscode.LanguageModelTextPart | vscode.LanguageModelToolCallPart> = [];
+		for await (const part of response.stream) {
+			if (token.isCancellationRequested) {
+				break;
+			}
+			if (part instanceof vscode.LanguageModelTextPart) {
+				roundText += part.value;
+				streamParts.push(part);
+			} else if (part instanceof vscode.LanguageModelToolCallPart) {
+				toolCalls.push(part);
+				streamParts.push(part);
+			}
+		}
+		finalText += roundText;
+		if (finalText.length >= MAX_RESPONSE_CHARS) {
+			finalText = `${finalText.slice(0, MAX_RESPONSE_CHARS)}\n[Response truncated]`;
+			break;
+		}
+		if (!toolCalls.length || token.isCancellationRequested) {
+			break;
+		}
+
+		messages.push(vscode.LanguageModelChatMessage.Assistant(streamParts));
+		const resultParts: vscode.LanguageModelToolResultPart[] = [];
+		for (const call of toolCalls) {
+			agentTools.onToolCall?.(call.name);
+			try {
+				const result = await vscode.lm.invokeTool(
+					call.name,
+					{ input: call.input, toolInvocationToken: agentTools.toolInvocationToken },
+					token
+				);
+				resultParts.push(new vscode.LanguageModelToolResultPart(call.callId, result.content));
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				resultParts.push(new vscode.LanguageModelToolResultPart(call.callId, [new vscode.LanguageModelTextPart(`Tool call failed: ${message}`)]));
+			}
+		}
+		messages.push(vscode.LanguageModelChatMessage.User(resultParts));
+	}
+
+	return finalText;
+}
+
 // A single misbehaving provider extension (hung network call, a sign-in flow silently waiting
 // for user interaction, etc.) must never be able to freeze the whole chat turn at "Thinking"
 // forever — every call out to vscode.lm / a provider model is bounded by one of these. They are
@@ -81,7 +169,7 @@ async function tryCandidatesInOrder(
 	messages: vscode.LanguageModelChatMessage[],
 	justification: string,
 	token: vscode.CancellationToken,
-	options?: { deadline?: number; onAttempt?: (candidate: FallbackModel) => void }
+	options?: { deadline?: number; onAttempt?: (candidate: FallbackModel) => void; agentTools?: AgentToolContext }
 ): Promise<CandidateAttemptSuccess | CandidateAttemptFailure> {
 	const attempts: string[] = [];
 	for (const candidate of candidates) {
@@ -110,21 +198,23 @@ async function tryCandidatesInOrder(
 				continue;
 			}
 
-			const text = await withTimeout((async () => {
-				const response = await model.sendRequest(messages, { justification }, token);
-				let collected = '';
-				for await (const fragment of response.text) {
-					if (token.isCancellationRequested) {
-						break;
+			const text = options?.agentTools
+				? await runModelWithTools(model, messages, justification, options.agentTools, token)
+				: await withTimeout((async () => {
+					const response = await model.sendRequest(messages, { justification }, token);
+					let collected = '';
+					for await (const fragment of response.text) {
+						if (token.isCancellationRequested) {
+							break;
+						}
+						collected += fragment;
+						if (collected.length >= MAX_RESPONSE_CHARS) {
+							collected = `${collected.slice(0, MAX_RESPONSE_CHARS)}\n[Response truncated]`;
+							break;
+						}
 					}
-					collected += fragment;
-					if (collected.length >= MAX_RESPONSE_CHARS) {
-						collected = `${collected.slice(0, MAX_RESPONSE_CHARS)}\n[Response truncated]`;
-						break;
-					}
-				}
-				return collected;
-			})(), MODEL_RESPONSE_TIMEOUT_MS, `${candidate.vendor}/${candidate.modelId}: timed out waiting for a response`);
+					return collected;
+				})(), MODEL_RESPONSE_TIMEOUT_MS, `${candidate.vendor}/${candidate.modelId}: timed out waiting for a response`);
 
 			if (text.trim()) {
 				const usedFallback = !primary || candidate.vendor !== primary.vendor || candidate.modelId !== primary.modelId;
@@ -207,9 +297,17 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			? { vendor: request.model.vendor, modelId: request.model.id }
 			: undefined;
 		const messages = [...chatHistoryMessages(context), vscode.LanguageModelChatMessage.User(request.prompt)];
-		const justification = 'Answer this chat message, automatically trying a free fallback model if the primary one is unavailable or out of quota.';
+		const justification = 'Answer this chat message, automatically trying a free fallback model if the primary one is unavailable or out of quota. May call this extension\'s own tools, including running a shell command, to actually carry out the request instead of only describing the steps.';
 		const deadline = Date.now() + CHAT_HANDLER_DEADLINE_MS;
 		const onAttempt = (candidate: FallbackModel) => stream.progress(`กำลังลอง ${candidate.vendor}/${candidate.modelId}…`);
+		const bridgeToolInfos = vscode.lm.tools.filter((tool) => tool.name.startsWith(BRIDGE_TOOL_PREFIX));
+		const agentTools: AgentToolContext | undefined = bridgeToolInfos.length
+			? {
+				tools: bridgeToolInfos.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema })),
+				toolInvocationToken: request.toolInvocationToken,
+				onToolCall: (name) => stream.progress(`กำลังเรียกใช้เครื่องมือ ${name}…`),
+			}
+			: undefined;
 
 		// Staged, cheapest-first: only pay for the expensive "discover every installed model"
 		// step if the primary model AND the fixed free-model defaults both failed.
@@ -227,7 +325,7 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			for (const candidate of remaining) {
 				tried.add(`${candidate.vendor}/${candidate.modelId}`);
 			}
-			const result = await tryCandidatesInOrder(remaining, primary, providers, messages, justification, token, { deadline, onAttempt });
+			const result = await tryCandidatesInOrder(remaining, primary, providers, messages, justification, token, { deadline, onAttempt, agentTools });
 			if ('text' in result) {
 				stream.markdown(result.text);
 				if (result.usedFallback) {
@@ -241,7 +339,7 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 		if (!token.isCancellationRequested && Date.now() <= deadline) {
 			const discovered = withoutCandidates(await discoverAllInstalledModels(providers, deadline), tried).slice(0, MAX_DISCOVERED_CANDIDATES);
 			if (discovered.length) {
-				const result = await tryCandidatesInOrder(discovered, primary, providers, messages, justification, token, { deadline, onAttempt });
+				const result = await tryCandidatesInOrder(discovered, primary, providers, messages, justification, token, { deadline, onAttempt, agentTools });
 				if ('text' in result) {
 					stream.markdown(result.text);
 					stream.markdown(`\n\n---\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
@@ -373,11 +471,67 @@ class DelegateTool implements vscode.LanguageModelTool<{ agents: AgentRequest[] 
 	}
 }
 
+const RUN_COMMAND_TIMEOUT_MS = 30000;
+const MAX_COMMAND_OUTPUT_CHARS = 4000;
+
+class RunCommandTool implements vscode.LanguageModelTool<RunCommandInput> {
+	prepareInvocation(options: vscode.LanguageModelToolInvocationPrepareOptions<RunCommandInput>): vscode.PreparedToolInvocation {
+		const command = options.input.command;
+		const cwd = options.input.cwd?.trim();
+		return {
+			invocationMessage: `Running: ${command}`,
+			confirmationMessages: {
+				title: 'Run shell command?',
+				message: new vscode.MarkdownString(
+					`This will run the following command on your machine${cwd ? ` in \`${cwd}\`` : ''}:\n\n\`\`\`\n${command}\n\`\`\``
+				),
+			},
+		};
+	}
+
+	async invoke(
+		options: vscode.LanguageModelToolInvocationOptions<RunCommandInput>,
+		token: vscode.CancellationToken
+	): Promise<vscode.LanguageModelToolResult> {
+		const command = options.input.command.trim();
+		if (!command) {
+			throw new Error('"command" must be a non-empty string.');
+		}
+		const cwd = options.input.cwd?.trim() || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+
+		const truncate = (text: string) =>
+			text.length > MAX_COMMAND_OUTPUT_CHARS ? `${text.slice(0, MAX_COMMAND_OUTPUT_CHARS)}\n[output truncated]` : text;
+
+		const outcome = await new Promise<{ stdout: string; stderr: string; exitCode: number | null; failure?: string }>((resolve) => {
+			const child = cp.exec(command, { cwd, timeout: RUN_COMMAND_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024 }, (error, stdout, stderr) => {
+				if (token.isCancellationRequested) {
+					resolve({ stdout, stderr, exitCode: null, failure: 'Cancelled.' });
+					return;
+				}
+				const exitCode = error && typeof (error as cp.ExecException).code === 'number' ? (error as cp.ExecException).code as number : error ? null : 0;
+				resolve({ stdout, stderr, exitCode, failure: error && exitCode === null ? error.message : undefined });
+			});
+			token.onCancellationRequested(() => child.kill());
+		});
+
+		const lines = [
+			`Exit code: ${outcome.exitCode ?? 'unknown'}`,
+			outcome.stdout.trim() ? `stdout:\n${truncate(outcome.stdout.trim())}` : 'stdout: (empty)',
+			outcome.stderr.trim() ? `stderr:\n${truncate(outcome.stderr.trim())}` : 'stderr: (empty)',
+		];
+		if (outcome.failure) {
+			lines.push(`Error: ${outcome.failure}`);
+		}
+		return resultText(lines.join('\n\n'));
+	}
+}
+
 export function activate(context: vscode.ExtensionContext): void {
 	context.subscriptions.push(
 		vscode.lm.registerTool(PROVIDER_TOOL, new ListProvidersTool()),
 		vscode.lm.registerTool(MODELS_TOOL, new ListModelsTool()),
 		vscode.lm.registerTool(DELEGATE_TOOL, new DelegateTool()),
+		vscode.lm.registerTool(RUN_COMMAND_TOOL, new RunCommandTool()),
 		vscode.chat.createChatParticipant(CHAT_PARTICIPANT, createBridgeChatHandler())
 	);
 }

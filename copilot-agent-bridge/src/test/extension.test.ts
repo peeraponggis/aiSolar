@@ -11,6 +11,7 @@ suite('Agent bridge validation', () => {
 		assert.ok(toolNames.has('agent_bridge_list_providers'));
 		assert.ok(toolNames.has('agent_bridge_list_models'));
 		assert.ok(toolNames.has('agent_bridge_delegate'));
+		assert.ok(toolNames.has('agent_bridge_run_command'));
 	});
 
 	test('accepts one provider-agent request and trims fields', () => {

@@ -6,6 +6,13 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [0.0.11] - 2026-12-08 — โดย ลุงพี
+
+- **`@bridge` ลงมือทำงานได้จริงแล้ว ไม่ใช่แค่บอกวิธีทำ** — เพิ่มเครื่องมือใหม่ `agent_bridge_run_command` ให้รันคำสั่ง shell บนเครื่องได้ (เช่น เปิดโปรแกรม รันสคริปต์) เหมือนโหมด agent ของ Copilot เอง ทุกครั้งที่จะรันคำสั่งจะมีกล่องยืนยันโชว์คำสั่งเต็มให้ดูก่อนเสมอ (ผ่าน UI ยืนยันของ VS Code เอง)
+- เพิ่ม tool-calling loop ใน `@bridge` (`runModelWithTools`) — ส่งเครื่องมือทั้งหมดของ extension นี้ให้โมเดลเรียกได้ (`list_providers`, `list_models`, `delegate`, `run_command`), วนสูงสุด 6 รอบต่อโมเดล, แต่ละรอบมี timeout 30 วินาที
+- `agent_bridge_delegate` (sub-agent) ยังคงเป็น text-only ตามเดิม ไม่ได้ให้สิทธิ์รันคำสั่ง — ความสามารถนี้มีแค่ใน `@bridge` ที่คุยกับผู้ใช้โดยตรงเท่านั้น
+- เทสต์ 9 ตัวผ่านหมด (เพิ่มเช็กว่า `agent_bridge_run_command` ลงทะเบียนสำเร็จ)
+
 ## [0.0.10] - 2026-12-08 — โดย ลุงพี
 
 - **แก้ไขรายการ `DEFAULT_FALLBACKS` ให้ตรงกับแคตตาล็อก native OpenRouter จริง** — ทดสอบจริงใน VS Code พบว่า `qwen/qwen3.8-27b:free`, `nvidia/nemotron-3-super-120b-a12b:free` และ `openrouter/free` ไม่มีอยู่จริงในแคตตาล็อก (ขึ้น "model unavailable" ทุกครั้ง) ทำให้ `@bridge` เสียเวลาไปกับตัวที่ใช้ไม่ได้จนชน time budget ก่อนจะถึงตัวที่ใช้ได้จริง

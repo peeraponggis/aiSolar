@@ -3,7 +3,7 @@
   "publisher": "local",
   "displayName": "copilot-agent-bridge",
   "description": "Delegate tasks to installed VS Code AI model providers from Copilot agent mode.",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "engines": {
     "vscode": "^1.139.0"
   },
@@ -139,6 +139,34 @@
           },
           "required": [
             "agents"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_run_command",
+        "displayName": "Run Shell Command",
+        "toolReferenceName": "agentBridgeRunCommand",
+        "userDescription": "Run a shell command on this machine and return its output.",
+        "modelDescription": "Runs a single shell command on the user's machine via the system shell and returns stdout, stderr, and the exit code. Always shown to the user for confirmation before running. Use this to carry out a requested action (open an app, run a script, query the system) instead of only describing the steps. Do not include secrets or destructive commands unless the user explicitly asked for them.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "The exact shell command to run."
+            },
+            "cwd": {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "Optional working directory. Defaults to the first workspace folder."
+            }
+          },
+          "required": [
+            "command"
           ],
           "additionalProperties": false
         }
