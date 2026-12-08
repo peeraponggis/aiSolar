@@ -70,7 +70,7 @@ suite('Agent bridge validation', () => {
 			}],
 		});
 		assert.deepStrictEqual(fallbackCandidates(agents[0]), [...DEFAULT_FALLBACKS]);
-		assert.ok(DEFAULT_FALLBACKS.some((fallback) => fallback.vendor === 'free-ai-vscode'));
+		assert.ok(DEFAULT_FALLBACKS.some((fallback) => fallback.vendor === 'openrouter'));
 		assert.deepStrictEqual(DEFAULT_FALLBACKS.at(-1), { vendor: 'ollama-bridge', modelId: 'qwen2.5-coder:7b' });
 	});
 

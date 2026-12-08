@@ -6,6 +6,12 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [0.0.9] - 2026-12-08 — โดย ลุงพี
+
+- **เปลี่ยนโมเดลฟรี default fallback ไปใช้ BYOK ของ Copilot Chat เองโดยตรง** (vendor `openrouter` / `gemini`) แทน `free-ai-vscode` — Copilot Chat ที่มากับ VS Code มี provider "OpenRouter" และ "Google" (Gemini) ในตัวอยู่แล้ว ตั้งผ่านตัวเลือกโมเดลในแชท → "Manage Models…" → ใส่ API key ครั้งเดียว ไม่ต้องพึ่งส่วนขยายอื่นเลย
+- สาเหตุที่เปลี่ยน: ทดสอบจริงพบว่า `free-ai-vscode` ไม่มีช่องกรอกคีย์สำหรับ custom provider ที่หาเจอในหน้า UI จริง (model ไม่พร้อมใช้งาน → "model unavailable" ทุกตัว) ส่วน `ollama-copilot-bridge` จำกัดช่อง "endpoint" ไว้สำหรับ Ollama ไม่รองรับคีย์เลย — BYOK ของ Copilot Chat เองไม่มีข้อจำกัดนี้
+- เปลี่ยน default Gemini model เป็น `gemini-3.5-flash-lite` (ตัวเดิม `gemini-2.5-flash` ถูก Google ปลดระวางแล้ว)
+
 ## [0.0.8] - 2026-12-08 — โดย ลุงพี
 
 - v0.0.7 แก้ "ค้างไม่มีกำหนด" ได้แค่บางส่วน: ยังมีกรณีลองโมเดลสำรองหลายตัวต่อกัน แต่ละตัวค้างจริงจน timeout (5-45 วิ) ทำให้รวมกันหลายนาที หน้าจอไม่มีอะไรขึ้นเลยระหว่างนั้น ดูเหมือนค้างอีก

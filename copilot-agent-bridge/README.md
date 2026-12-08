@@ -39,9 +39,11 @@ npm test
 
 ## Continuous fallback
 
-Each delegation can include an ordered `fallbacks` array. When the primary model fails or exhausts credits/quota, the bridge automatically tries explicit fallbacks first, then free models added through the **AI Free VSCode for Copilot Chat** extension (vendor `free-ai-vscode`, e.g. `custom:openrouter/qwen/qwen3.8-27b:free`, `custom:openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`), then local `ollama-bridge/qwen2.5-coder:7b`, and finally other available installed providers/models. Set `allowAutoFallback` to `false` to disable automatic fallback discovery; explicit fallbacks are still tried.
+Each delegation can include an ordered `fallbacks` array. When the primary model fails or exhausts credits/quota, the bridge automatically tries explicit fallbacks first, then the free-model defaults (`openrouter/...`, `gemini/gemini-3.5-flash-lite`), then local `ollama-bridge/qwen2.5-coder:7b`, and finally other available installed providers/models. Set `allowAutoFallback` to `false` to disable automatic fallback discovery; explicit fallbacks are still tried.
 
-The free fallback models require the **AI Free VSCode for Copilot Chat** extension (`appsganin.free-ai-vscode`), configured with `freeAI.custom.providers` (OpenRouter, Google Gemini, Groq — see VS Code user `settings.json`) and each provider's API key set once via its **"AI Free VSCode — Open Settings"** command (keys are stored in VS Code SecretStorage, never in settings.json). Keys come from `F:\LocalAI\model.md`.
+**The free fallback models use VS Code's own bundled Copilot Chat BYOK providers — not a separate marketplace extension.** VS Code's Copilot Chat extension (bundled with the editor) already declares first-class `openrouter` and `gemini` vendors; set them up once from the chat view: open the model picker (bottom of the chat input) → **Manage Models…** → choose **OpenRouter**, paste the OpenRouter key (`F:\LocalAI\model.md`), then do the same for **Google** (Gemini key). No extension install or `settings.json` editing needed — the key is stored in VS Code's own secret storage.
+
+(Earlier revisions of this project tried routing free models through third-party bridge extensions — `ollama-copilot-bridge`'s "endpoint" slot can't carry an API key, and `appsganin.free-ai-vscode`'s webview had no visible field for a custom provider's key in testing. The native `openrouter`/`gemini` BYOK providers above sidestep both issues and are the supported path.)
 
 ```json
 {

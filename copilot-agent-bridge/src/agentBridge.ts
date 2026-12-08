@@ -13,14 +13,15 @@ export interface AgentRequest {
 }
 
 export const DEFAULT_FALLBACKS: readonly FallbackModel[] = [
-	// Free providers added through the "AI Free VSCode for Copilot Chat" extension
-	// (vendor "free-ai-vscode", custom OpenAI-compatible endpoints configured in
-	// `freeAI.custom.providers`; model ids are "custom:<providerId>/<upstreamId>").
-	{ vendor: 'free-ai-vscode', modelId: 'custom:openrouter/qwen/qwen3.8-27b:free' },
-	{ vendor: 'free-ai-vscode', modelId: 'custom:openrouter/nvidia/nemotron-3-ultra-550b-a55b:free' },
-	{ vendor: 'free-ai-vscode', modelId: 'custom:openrouter/nvidia/nemotron-3-super-120b-a12b:free' },
-	{ vendor: 'free-ai-vscode', modelId: 'custom:openrouter/google/gemma-4-31b-it:free' },
-	{ vendor: 'free-ai-vscode', modelId: 'custom:openrouter/openrouter/free' },
+	// Native BYOK providers built into VS Code's bundled Copilot Chat extension (vendor ids
+	// "openrouter" / "gemini"), configured once via the chat model picker's "Manage Models..."
+	// with an API key — no separate bridge extension needed for these two.
+	{ vendor: 'openrouter', modelId: 'qwen/qwen3.8-27b:free' },
+	{ vendor: 'openrouter', modelId: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
+	{ vendor: 'openrouter', modelId: 'nvidia/nemotron-3-super-120b-a12b:free' },
+	{ vendor: 'openrouter', modelId: 'google/gemma-4-31b-it:free' },
+	{ vendor: 'openrouter', modelId: 'openrouter/free' },
+	{ vendor: 'gemini', modelId: 'gemini-3.5-flash-lite' },
 	// Local Ollama model, used last since it does not require network or credits.
 	{ vendor: 'ollama-bridge', modelId: 'qwen2.5-coder:7b' },
 ];
