@@ -53,9 +53,11 @@ interface CandidateAttemptFailure {
 
 // A single misbehaving provider extension (hung network call, a sign-in flow silently waiting
 // for user interaction, etc.) must never be able to freeze the whole chat turn at "Thinking"
-// forever — every call out to vscode.lm / a provider model is bounded by one of these.
-const MODEL_LOOKUP_TIMEOUT_MS = 8000;
-const MODEL_RESPONSE_TIMEOUT_MS = 45000;
+// forever — every call out to vscode.lm / a provider model is bounded by one of these. They are
+// deliberately short: with several fallback candidates to get through serially, a generous
+// per-candidate timeout turns into minutes of silent waiting that look exactly like a hang.
+const MODEL_LOOKUP_TIMEOUT_MS = 5000;
+const MODEL_RESPONSE_TIMEOUT_MS = 20000;
 
 function withTimeout<T>(promise: PromiseLike<T>, ms: number, message: string): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
@@ -78,13 +80,19 @@ async function tryCandidatesInOrder(
 	providers: Map<string, Set<string>>,
 	messages: vscode.LanguageModelChatMessage[],
 	justification: string,
-	token: vscode.CancellationToken
+	token: vscode.CancellationToken,
+	options?: { deadline?: number; onAttempt?: (candidate: FallbackModel) => void }
 ): Promise<CandidateAttemptSuccess | CandidateAttemptFailure> {
 	const attempts: string[] = [];
 	for (const candidate of candidates) {
 		if (token.isCancellationRequested) {
 			break;
 		}
+		if (options?.deadline !== undefined && Date.now() > options.deadline) {
+			attempts.push(`${candidate.vendor}/${candidate.modelId}: skipped (overall time budget used up)`);
+			break;
+		}
+		options?.onAttempt?.(candidate);
 		if (!providers.has(candidate.vendor) && candidate.vendor !== 'copilot') {
 			attempts.push(`${candidate.vendor}/${candidate.modelId}: provider unavailable`);
 			continue;
@@ -138,9 +146,12 @@ async function tryCandidatesInOrder(
 /** Every other installed provider's models, discovered on demand. This is the expensive,
  * last-resort fallback stage: each vendor's lookup is time-boxed and failures are skipped
  * individually so one broken provider extension can't block (or hang) discovery of the rest. */
-async function discoverAllInstalledModels(providers: Map<string, Set<string>>): Promise<FallbackModel[]> {
+async function discoverAllInstalledModels(providers: Map<string, Set<string>>, deadline?: number): Promise<FallbackModel[]> {
 	const candidateMap = new Map<string, FallbackModel>();
 	for (const vendor of providers.keys()) {
+		if (deadline !== undefined && Date.now() > deadline) {
+			break;
+		}
 		try {
 			const models = await withTimeout(
 				vscode.lm.selectChatModels({ vendor }),
@@ -181,6 +192,14 @@ function chatHistoryMessages(context: vscode.ChatContext): vscode.LanguageModelC
 	return messages;
 }
 
+// Hard ceiling on how long `@bridge` will keep trying fallback candidates before giving up and
+// reporting failure. Without this, several slow-but-not-hung candidates tried one after another
+// (each legitimately taking up to MODEL_RESPONSE_TIMEOUT_MS) could still add up to minutes of
+// silent "Thinking" with nothing on screen — this bounds the worst case and the `onAttempt`
+// progress callback keeps the user informed of what is happening in the meantime.
+const CHAT_HANDLER_DEADLINE_MS = 45000;
+const MAX_DISCOVERED_CANDIDATES = 6;
+
 function createBridgeChatHandler(): vscode.ChatRequestHandler {
 	return async (request, context, stream, token) => {
 		const providers = installedProviders();
@@ -189,6 +208,8 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			: undefined;
 		const messages = [...chatHistoryMessages(context), vscode.LanguageModelChatMessage.User(request.prompt)];
 		const justification = 'Answer this chat message, automatically trying a free fallback model if the primary one is unavailable or out of quota.';
+		const deadline = Date.now() + CHAT_HANDLER_DEADLINE_MS;
+		const onAttempt = (candidate: FallbackModel) => stream.progress(`กำลังลอง ${candidate.vendor}/${candidate.modelId}…`);
 
 		// Staged, cheapest-first: only pay for the expensive "discover every installed model"
 		// step if the primary model AND the fixed free-model defaults both failed.
@@ -196,7 +217,7 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 		const attempts: string[] = [];
 		const cheapStages: FallbackModel[][] = [primary ? [primary] : [], [...DEFAULT_FALLBACKS]];
 		for (const stage of cheapStages) {
-			if (token.isCancellationRequested) {
+			if (token.isCancellationRequested || Date.now() > deadline) {
 				break;
 			}
 			const remaining = withoutCandidates(stage, tried);
@@ -206,7 +227,7 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			for (const candidate of remaining) {
 				tried.add(`${candidate.vendor}/${candidate.modelId}`);
 			}
-			const result = await tryCandidatesInOrder(remaining, primary, providers, messages, justification, token);
+			const result = await tryCandidatesInOrder(remaining, primary, providers, messages, justification, token, { deadline, onAttempt });
 			if ('text' in result) {
 				stream.markdown(result.text);
 				if (result.usedFallback) {
@@ -217,10 +238,10 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			attempts.push(...result.attempts);
 		}
 
-		if (!token.isCancellationRequested) {
-			const discovered = withoutCandidates(await discoverAllInstalledModels(providers), tried);
+		if (!token.isCancellationRequested && Date.now() <= deadline) {
+			const discovered = withoutCandidates(await discoverAllInstalledModels(providers, deadline), tried).slice(0, MAX_DISCOVERED_CANDIDATES);
 			if (discovered.length) {
-				const result = await tryCandidatesInOrder(discovered, primary, providers, messages, justification, token);
+				const result = await tryCandidatesInOrder(discovered, primary, providers, messages, justification, token, { deadline, onAttempt });
 				if ('text' in result) {
 					stream.markdown(result.text);
 					stream.markdown(`\n\n---\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
