@@ -20,6 +20,7 @@ import {
 	type FallbackModel,
 	type ShortcutEntry,
 } from './agentBridge';
+import { confident, isProgramQuestion, kbContextMessage, kbDirectAnswer, KbIndex, kbNotFound, sourceLabel, usableHits, type KbData, type KbHit } from './kb';
 
 const MAX_RESPONSE_CHARS = 8000;
 const PROVIDER_TOOL = 'agent_bridge_list_providers';
@@ -401,10 +402,10 @@ async function findAscsAgent(): Promise<{ script: string; python: string } | und
 	const cfg = vscode.workspace.getConfiguration('copilotAgentBridge');
 	const candidates: string[] = [];
 	const configured = cfg.get<string>('ascsAgentScript', '').trim();
-	if (configured) candidates.push(configured);
-	for (const drive of 'FDEGCH') candidates.push(`${drive}:\\${ASCS_AGENT_REL}`);
+	if (configured) {candidates.push(configured);}
+	for (const drive of 'FDEGCH') {candidates.push(`${drive}:\\${ASCS_AGENT_REL}`);}
 	for (const script of candidates) {
-		if (!(await exists(script))) continue;
+		if (!(await exists(script))) {continue;}
 		const root = path.resolve(path.dirname(script), '..', '..');
 		const venv = path.join(root, '.venv', 'Scripts', 'python.exe');
 		const python = cfg.get<string>('ascsPython', '').trim() || ((await exists(venv)) ? venv : 'python');
@@ -453,7 +454,7 @@ function runAscsAgent(agent: { script: string; python: string }, args: string[],
 		child.on('close', () => {
 			clearTimeout(timer);
 			cancel.dispose();
-			if (buffer.trim()) onData(Buffer.from('\n'));
+			if (buffer.trim()) {onData(Buffer.from('\n'));}
 			if (!result) {
 				resolve({ ok: false, lines, error: stderr.trim().split(/\r?\n/).slice(-6).join('\n') || 'ไม่มีผลลัพธ์จาก ascs_agent.py' });
 				return;
@@ -476,12 +477,12 @@ function renderAscsResult(intent: AscsIntent, run: AscsRun): string {
 	const out: string[] = [];
 	if (!run.ok) {
 		out.push(`**ทำงานใน ASC Studio ไม่สำเร็จ:** ${run.error ?? 'ไม่ทราบสาเหตุ'}`);
-		if (run.lines.length) out.push('', 'ขั้นที่ทำไปแล้ว:', ...run.lines.map((l) => `- ${l.replace(/^[·\s]+/, '')}`));
+		if (run.lines.length) {out.push('', 'ขั้นที่ทำไปแล้ว:', ...run.lines.map((l) => `- ${l.replace(/^[·\s]+/, '')}`));}
 		return out.join('\n');
 	}
 	if (r.cmd === 'list') {
 		out.push('**งานใน ASC Studio (ล่าสุดก่อน)**', '');
-		for (const p of (r.projects ?? []).slice(0, 15)) out.push(`- ${p.name} — \`${p.path}\``);
+		for (const p of (r.projects ?? []).slice(0, 15)) {out.push(`- ${p.name} — \`${p.path}\``);}
 		return out.join('\n');
 	}
 	if (r.open) {
@@ -497,8 +498,8 @@ function renderAscsResult(intent: AscsIntent, run: AscsRun): string {
 	if (r.fix) {
 		const f = r.fix;
 		out.push(`**เติมค่าตามมาตรฐานในโปรแกรม:** เตือน ${f.before.warn} → ${f.after.warn} · ไม่ผ่าน ${f.before.fail} → ${f.after.fail}`);
-		for (const st of f.steps ?? []) out.push(`- ${st.kept ? '✅' : '↩️ ย้อนคืน (ผลตรวจแย่ลง)'} ${st.step}: ${st.detail}`);
-		if (f.saved) out.push('', `บันทึกแล้ว (ส่งออกเป็นโฟลเดอร์ใหม่ ไม่ทับงานเดิม): ${f.saved}`);
+		for (const st of f.steps ?? []) {out.push(`- ${st.kept ? '✅' : '↩️ ย้อนคืน (ผลตรวจแย่ลง)'} ${st.step}: ${st.detail}`);}
+		if (f.saved) {out.push('', `บันทึกแล้ว (ส่งออกเป็นโฟลเดอร์ใหม่ ไม่ทับงานเดิม): ${f.saved}`);}
 		const decide = (f.remaining ?? []).filter((x: any) => x.kind === 'decide');
 		const noField = (f.remaining ?? []).filter((x: any) => x.kind === 'no-field');
 		if (decide.length) {
@@ -514,7 +515,7 @@ function renderAscsResult(intent: AscsIntent, run: AscsRun): string {
 	} else if (r.check) {
 		const items = (r.check.findings ?? []).filter((x: any) => x.sev !== 'INFO');
 		items.slice(0, 25).forEach((x: any, i: number) => out.push(`${i + 1}. ${sevTh(x.sev)} ${x.msg}`));
-		if (items.length) out.push('', 'สั่ง "แก้ข้อมูลตามมาตรฐาน" เพื่อให้ผมเติมค่าที่โปรแกรมรองรับ', '');
+		if (items.length) {out.push('', 'สั่ง "แก้ข้อมูลตามมาตรฐาน" เพื่อให้ผมเติมค่าที่โปรแกรมรองรับ', '');}
 	}
 	if (r.check_after) {
 		const s = r.check_after.summary;
@@ -542,6 +543,28 @@ async function handleAscsIntent(intent: AscsIntent, prompt: string, stream: vsco
 	stream.markdown(renderAscsResult(intent, run));
 	await logBridge({ kind: 'ascs', prompt, args, ok: run.ok, error: run.error, summary: run.result?.check_after?.summary ?? run.result?.check?.summary });
 	return run.ok ? {} : { errorDetails: { message: run.error ?? 'ascs_agent failed' } };
+}
+
+/* ------------------------------------------------------------------ ASC Studio knowledge base (v0.0.16) */
+const KB_REL = path.join('LocalAI', 'aiSolar', 'design-auto', 'public', 'kb', 'kb.json');
+let kbCache: { file: string; mtimeMs: number; index: KbIndex } | undefined;
+
+/** kb.json: setting copilotAgentBridge.kbPath → <drive>:\LocalAI\aiSolar\design-auto\public\kb\kb.json · reloaded when the file changes (npm run kb:build). */
+async function loadKb(): Promise<KbIndex | undefined> {
+	const configured = vscode.workspace.getConfiguration('copilotAgentBridge').get<string>('kbPath', '').trim();
+	const candidates = [...(configured ? [configured] : []), ...[...'FDEGCH'].map((d) => `${d}:\\${KB_REL}`)];
+	for (const file of candidates) {
+		try {
+			const st = await fs.stat(file);
+			if (kbCache && kbCache.file === file && kbCache.mtimeMs === st.mtimeMs) {return kbCache.index;}
+			const data = JSON.parse(await fs.readFile(file, 'utf8')) as KbData;
+			kbCache = { file, mtimeMs: st.mtimeMs, index: new KbIndex(data) };
+			return kbCache.index;
+		} catch {
+			/* try next drive */
+		}
+	}
+	return undefined;
 }
 
 function createBridgeChatHandler(): vscode.ChatRequestHandler {
@@ -580,6 +603,24 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			await logBridge({ kind: 'open-nomatch', prompt: request.prompt, target: openIntent.target });
 		}
 
+		// Knowledge base first (ลุงพี 9 Dec 2026: "ต้องอ่านคลังความรู้ด้วย ไม่ใช่เดา").
+		stream.progress('กำลังค้นคลังความรู้ ASC Studio…');
+		const kb = await loadKb();
+		let kbHits: KbHit[] = [];
+		if (kb) {
+			const hits = kb.search(request.prompt, 4);
+			const programQ = isProgramQuestion(request.prompt, hits);
+			if (confident(hits) || (programQ && hits[0] && hits[0].coverage >= 0.3)) {
+				kbHits = usableHits(hits);
+			} else if (programQ) {
+				stream.markdown(kbNotFound(hits));
+				stream.markdown(`\n\n---\n*📚 ค้นคลังความรู้ ASC Studio (${kb.version} · ${kb.size} ท่อน) แล้ว ไม่พบเรื่องนี้*`);
+				await logBridge({ kind: 'kb-miss', prompt: request.prompt, near: hits.slice(0, 3).map((h) => h.chunk.id) });
+				return {};
+			}
+		}
+		const kbFooter = (answer: string): string => `\n\n---\n*${sourceLabel(answer, kbHits, kb?.version)}*`;
+
 		const providers = installedProviders();
 		const primary: FallbackModel | undefined = request.model
 			? { vendor: request.model.vendor, modelId: request.model.id }
@@ -606,7 +647,8 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 				'Only answer in plain text, with no tool call, when the request is a question that does not require taking an action.'
 			)]
 			: [];
-		const messages = [...toolInstruction, ...chatHistoryMessages(context), vscode.LanguageModelChatMessage.User(request.prompt)];
+		const kbMessage = kbHits.length && kb ? [vscode.LanguageModelChatMessage.User(kbContextMessage(kbHits, kb.version))] : [];
+		const messages = [...toolInstruction, ...chatHistoryMessages(context), ...kbMessage, vscode.LanguageModelChatMessage.User(request.prompt)];
 
 		// Staged, cheapest-first: only pay for the expensive "discover every installed model"
 		// step if the primary model AND the fixed free-model defaults both failed.
@@ -627,8 +669,9 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			const result = await tryCandidatesInOrder(remaining, primary, providers, messages, justification, token, { deadline, onAttempt, agentTools });
 			if ('text' in result) {
 				stream.markdown(result.text);
+				stream.markdown(kbFooter(result.text));
 				if (result.usedFallback) {
-					stream.markdown(`\n\n---\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
+					stream.markdown(`\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
 				}
 				await logBridge({ kind: 'model', prompt: request.prompt, model: `${result.candidate.vendor}/${result.candidate.modelId}`, ok: true, reply: result.text.slice(0, 300) });
 				return {};
@@ -642,7 +685,8 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 				const result = await tryCandidatesInOrder(discovered, primary, providers, messages, justification, token, { deadline, onAttempt, agentTools });
 				if ('text' in result) {
 					stream.markdown(result.text);
-					stream.markdown(`\n\n---\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
+					stream.markdown(kbFooter(result.text));
+					stream.markdown(`\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
 					await logBridge({ kind: 'model', prompt: request.prompt, model: `${result.candidate.vendor}/${result.candidate.modelId}`, ok: true, reply: result.text.slice(0, 300) });
 					return {};
 				}
@@ -650,7 +694,13 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			}
 		}
 
-		await logBridge({ kind: 'model', prompt: request.prompt, ok: false, attempts });
+		await logBridge({ kind: 'model', prompt: request.prompt, ok: false, attempts, kb: kbHits.map((h) => h.chunk.id) });
+		if (kbHits.length) {
+			// No model left, but the KB has the answer: show it as the program's no-AI mode does.
+			stream.markdown(kbDirectAnswer(kbHits));
+			stream.markdown(`${kbFooter('[1]')}\n*(ไม่มีโมเดล AI ที่ใช้ได้ตอนนี้ จึงแสดงคำตอบจากคลังความรู้โดยตรง)*`);
+			return {};
+		}
 		stream.markdown(`ลองทุกโมเดลที่มีแล้วไม่สำเร็จเลย:\n${attempts.map((attempt) => `- ${attempt}`).join('\n')}`);
 		return { errorDetails: { message: 'All candidate models failed.' } };
 	};

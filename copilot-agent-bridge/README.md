@@ -31,7 +31,7 @@ construction-drawing set. Settings: `copilotAgentBridge.ascsAgentScript`, `copil
 
 ## Data Handling
 
-The extension reads provider IDs from installed extension manifests and model metadata from the VS Code Language Model API. It does not read workspace files, provider settings, API keys, or credentials. Delegation sends only the `task` text passed by Copilot to the selected provider model. A confirmation preview is shown before requests are sent; providers may run locally or online. Results are returned to Copilot and are not saved by this extension.
+The extension reads provider IDs from installed extension manifests and model metadata from the VS Code Language Model API. It does not read workspace files, provider settings, API keys, or credentials — the one file it reads is the ASC Studio knowledge base (`<drive>:\LocalAI\aiSolar\design-auto\public\kb\kb.json`, or the `copilotAgentBridge.kbPath` setting), searched locally before every `@bridge` answer so program questions are answered from the knowledge base instead of guessed (📚 / 🌐 label under each answer). Delegation sends only the `task` text passed by Copilot to the selected provider model. A confirmation preview is shown before requests are sent; providers may run locally or online. Results are returned to Copilot and are not saved by this extension.
 
 Do not delegate secrets, customer data, or unrelated project content.
 

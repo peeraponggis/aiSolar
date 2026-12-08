@@ -3,7 +3,7 @@
   "publisher": "local",
   "displayName": "copilot-agent-bridge",
   "description": "Delegate tasks to installed VS Code AI model providers from Copilot agent mode.",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "engines": {
     "vscode": "^1.139.0"
   },
@@ -179,6 +179,11 @@
           "type": "string",
           "default": "",
           "description": "Path to ascs_agent.py (ASC Studio Playwright driver). Empty = <drive>:\\LocalAI\u0007iSolar\\design-auto\\scripts\u0007scs-agent\u0007scs_agent.py"
+        },
+        "copilotAgentBridge.kbPath": {
+          "type": "string",
+          "default": "",
+          "description": "ASC Studio knowledge base (kb.json) that @bridge searches before answering. Empty = <drive>:\\LocalAI\\aiSolar\\design-auto\\public\\kb\\kb.json"
         },
         "copilotAgentBridge.ascsPython": {
           "type": "string",

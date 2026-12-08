@@ -268,6 +268,8 @@ const ASCS_LIST = /(รายการงาน|งานทั้งหมด|�
 const ASCS_OPEN_PROJECT = /(?:เปิด|open)\s*(?:งาน|โครงการ|project)\s*(?:ค้าง|เดิม|ล่าสุด)?\s*["“]?([^"”\s,]+?)(?=["”]|\s|,|ให้|แล้ว|และ|ตรวจ|แก้|เติม|แสดง|เปิด|$)/i;
 const ASCS_NAMED = /(?:งาน|โครงการ|project)\s*(?:ค้าง|เดิม)?\s*["“]?((?:บ้าน|อาคาร|โรงงาน|ฟาร์ม|คุณ)[^"”\s,]+?)(?=["”]|\s|,|ให้|แล้ว|และ|ตรวจ|แก้|เติม|แสดง|เปิด|$)/i;
 
+const HOW_TO_QUESTION = /(ยังไง|อย่างไร|ทำไง|ตรงไหน|ที่ไหน|ทำไม|คืออะไร|หมายถึง|หมายความว่า|ได้ไหม|ได้มั้ย|ได้หรือเปล่า|\?|\bhow\b|\bwhy\b|\bwhat\b|\bwhere\b)/i;
+
 export function parseAscsIntent(prompt: string): AscsIntent | undefined {
 	const text = prompt.trim();
 	if (!text || !(ASCS_WORD.test(text) || ASCS_DOMAIN.test(text))) {
@@ -275,6 +277,10 @@ export function parseAscsIntent(prompt: string): AscsIntent | undefined {
 	}
 	const named = ASCS_OPEN_PROJECT.exec(text) ?? ASCS_NAMED.exec(text);
 	const project = named?.[1]?.trim() || undefined;
+	// "แก้ขนาดสายไฟยังไง" is a how-to question for the knowledge base, not a job to run (v0.0.16).
+	if (!project && HOW_TO_QUESTION.test(text)) {
+		return undefined;
+	}
 	const intent: AscsIntent = {
 		project,
 		check: ASCS_CHECK.test(text),
@@ -326,6 +332,8 @@ export const BRIDGE_CAPABILITIES_MD = [
 	'   - `แสดงแบบก่อสร้าง` — เปิดหน้ารายงาน ชุดแบบก่อสร้าง',
 	'   - `ASC Studio มีงานอะไรบ้าง` — รายการงานล่าสุด',
 	'   - รวมในประโยคเดียวได้ เช่น `เปิดงาน บ้านพีรดา ตรวจอุปกรณ์ แก้ข้อมูลตามมาตรฐาน แสดงแบบก่อสร้าง`',
+	'',
+	'3. **ถามวิธีใช้ ASC Studio** — ค้นคลังความรู้ของโปรแกรม (ไฟล์เดียวกับผู้ช่วย AI ในโปรแกรม) ก่อนตอบทุกครั้ง · ไม่พบ = บอกว่าไม่มีในคลัง ไม่เดา · ป้าย 📚/🌐 ใต้คำตอบบอกที่มา',
 	'',
 	'**ใช้โมเดล AI (สลับไปโมเดลฟรีเองเมื่อเครดิตหมด):** ถาม-ตอบ อธิบาย เขียนโค้ด และเรียกเครื่องมือรันคำสั่งในเทอร์มินัล (ขออนุญาตก่อนทุกครั้ง)',
 ].join('\n');

@@ -1,6 +1,8 @@
 import * as assert from 'assert';
+import * as fs from 'node:fs';
 import * as vscode from 'vscode';
 import { ascsAgentArgs, bestShortcutMatch, isCapabilityQuestion, buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, parseAscsIntent, parseOpenIntent, type ShortcutEntry } from '../agentBridge';
+import { confident, isProgramQuestion, kbContextMessage, kbDirectAnswer, KbIndex, kbNotFound, sourceLabel, type KbChunk } from '../kb';
 
 const DESKTOP: ShortcutEntry[] = [
 	'ASC Showcase.lnk', 'ASC Studio Architecture.html', 'ASC Studio.lnk', 'ASC ปล่อยรุ่น.lnk', 'ASCS Projects.lnk',
@@ -156,5 +158,57 @@ suite('ASC Studio job intent', () => {
 		assert.strictEqual(parseAscsIntent('เปิด ASC Studio ที่ Desktop'), undefined);
 		assert.strictEqual(parseAscsIntent('เปิด ascs desktop'), undefined);
 		assert.strictEqual(parseAscsIntent('สวัสดี'), undefined);
+	});
+});
+
+suite('Knowledge base before answering (v0.0.16)', () => {
+	const chunk = (id: string, title: string, text: string, tags: string[] = []): KbChunk => ({ id, src: 'kb', file: `${id}.md`, topic: 'หัวข้อ', title, text, tags });
+	const kb = new KbIndex({ version: '0.0.0+test', chunks: [
+		chunk('od', 'เส้นผ่านศูนย์กลางสาย · ระดับ DVC', 'ถาม: DVC คืออะไร · กรอก OD สายตรงไหน\nตอบ: ช่อง เส้นผ่านศูนย์กลางนอกของสาย อยู่ในรายละเอียดเส้นทางสาย', ['สาย', 'DVC']),
+		chunk('export', 'ส่งออกทั้งหมดได้ไฟล์อะไรบ้าง', 'ถาม: ส่งออกทั้งหมดยังไง\nตอบ: กดปุ่ม ส่งออกทั้งหมด', ['ส่งออก']),
+		chunk('roof', 'วาดหลังคา', 'ถาม: วาดหลังคายังไง\nตอบ: ใช้เครื่องมือหลังคา', ['หลังคา']),
+	] });
+	test('finds the chunk for a program question', () => {
+		const hits = kb.search('DVC คืออะไร');
+		assert.strictEqual(hits[0]?.chunk.id, 'od');
+		assert.ok(hits[0].coverage >= 0.6);
+		assert.ok(isProgramQuestion('ช่องกรอก OD อยู่ตรงไหนใน ASC Studio', hits));
+	});
+	test('real ASC Studio KB (when present) answers the OD / DVC question with confidence', function () {
+		const file = ['F', 'C', 'D', 'E'].map((d) => `${d}:\\LocalAI\\aiSolar\\design-auto\\public\\kb\\kb.json`).find((p) => fs.existsSync(p));
+		if (!file) { this.skip(); return; }
+		const real = new KbIndex(JSON.parse(fs.readFileSync(file, 'utf8')));
+		const hits = real.search('DVC คืออะไร');
+		assert.ok(confident(hits));
+		assert.match(hits[0].chunk.title, /DVC/);
+	});
+	test('coding questions are not program-usage questions', () => {
+		assert.ok(!isProgramQuestion('แก้ปุ่มใน app.ts ให้หน่อย', []));
+		assert.ok(!isProgramQuestion('เขียน python อ่าน csv', []));
+	});
+	test('source label comes from the chunks the answer cites, not the model', () => {
+		const hits = kb.search('DVC คืออะไร');
+		assert.match(sourceLabel('DVC คือระดับแรงดัน [1]', hits), /^📚/);
+		assert.match(sourceLabel('DVC คือระดับแรงดัน', hits), /^🌐/);
+		assert.match(sourceLabel('ตอบ [9]', hits), /^🌐/);
+		assert.match(sourceLabel('ทั่วไป', []), /^🌐/);
+	});
+	test('model message carries the chunks and the no-guess rule', () => {
+		const msg = kbContextMessage(kb.search('DVC คืออะไร'), '0.0.0+test');
+		assert.ok(msg.includes('เส้นผ่านศูนย์กลางนอกของสาย'));
+		assert.ok(msg.includes('ห้ามเดา'));
+	});
+	test('no model: answers straight from the KB without the question line', () => {
+		const text = kbDirectAnswer(kb.search('ส่งออกทั้งหมดยังไง'));
+		assert.ok(text.includes('กดปุ่ม ส่งออกทั้งหมด'));
+		assert.ok(!text.includes('ถาม:'));
+	});
+	test('not in the KB: says so instead of guessing', () => {
+		assert.ok(kbNotFound([]).startsWith('ไม่มีเรื่องนี้ในคลังความรู้ของ ASC Studio'));
+	});
+	test('how-to questions go to the KB, not to a job run', () => {
+		assert.strictEqual(parseAscsIntent('แก้ขนาดสายไฟยังไง'), undefined);
+		assert.strictEqual(parseAscsIntent('ตรวจสายไฟตรงไหน'), undefined);
+		assert.deepStrictEqual(ascsAgentArgs(parseAscsIntent('ตรวจสายไฟ')!), ['run']);
 	});
 });
