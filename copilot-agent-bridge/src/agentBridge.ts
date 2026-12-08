@@ -108,6 +108,126 @@ export function buildAgentPrompt(agent: AgentRequest): string {
 	].join('\n');
 }
 
+export interface ShortcutEntry {
+	/** File name including extension, e.g. "ASC Studio.lnk". */
+	name: string;
+	path: string;
+	source: 'desktop' | 'startmenu';
+}
+
+export interface OpenIntent {
+	target: string;
+	mentionsDesktop: boolean;
+}
+
+export const LAUNCHABLE_EXTENSIONS: ReadonlySet<string> = new Set(['.lnk', '.url', '.exe', '.bat', '.cmd', '.appref-ms']);
+
+const OPEN_PREFIX = /^\s*(?:ช่วย\s*|กรุณา\s*|please\s+)?(?:เปิด|รัน|open\s|launch\s|start\s|run\s)\s*(?:(?:โปรแกรม|แอปพลิเคชัน|แอป|application|program|app)\s*)?/i;
+const TRAILING_POLITE = /\s*(?:ให้หน่อย|หน่อย|ด้วย|ให้ที|ให้|ครับ|ค่ะ|คะ|นะ|please|for me)+\s*[.!?]*\s*$/i;
+const LOCATION_SUFFIX = /\s*(?:(?:ที่|บน|จาก|ใน|on|from|at|in)\s*(?:หน้า\s*)?(?:the\s+)?)?(?:desktop|เดสก์ท็อป|เดสก์ทอป|เดสท็อป)\s*$/i;
+const MIN_SHORTCUT_SCORE = 70;
+
+/** Recognises "open X" style requests ("เปิด ASC Studio ที่ Desktop", "open asc studio"). */
+export function parseOpenIntent(prompt: string): OpenIntent | undefined {
+	const text = prompt.trim();
+	const prefix = OPEN_PREFIX.exec(text);
+	if (!prefix) {
+		return undefined;
+	}
+	let rest = text.slice(prefix[0].length).replace(TRAILING_POLITE, '');
+	const withoutLocation = rest.replace(LOCATION_SUFFIX, '');
+	const mentionsDesktop = withoutLocation !== rest;
+	rest = withoutLocation.replace(TRAILING_POLITE, '').trim();
+	if (!rest || rest.length > 80) {
+		return undefined;
+	}
+	return { target: rest, mentionsDesktop };
+}
+
+function normalizeName(value: string): string {
+	return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function extensionOf(fileName: string): string {
+	const dot = fileName.lastIndexOf('.');
+	return dot > 0 ? fileName.slice(dot).toLowerCase() : '';
+}
+
+function baseName(fileName: string): string {
+	const dot = fileName.lastIndexOf('.');
+	return dot > 0 ? fileName.slice(0, dot) : fileName;
+}
+
+/** 0–100: how well a shortcut's display name matches what the user asked to open. */
+export function scoreShortcutName(target: string, shortcutName: string): number {
+	const query = normalizeName(target);
+	const name = normalizeName(baseName(shortcutName));
+	if (!query || !name) {
+		return 0;
+	}
+	if (query === name) {
+		return 100;
+	}
+	const queryCompact = query.replace(/ /g, '');
+	const nameCompact = name.replace(/ /g, '');
+	if (queryCompact === nameCompact) {
+		return 95;
+	}
+	const nameTokens = name.split(' ');
+	if (nameTokens.length > 1) {
+		// "ASC Studio" → "as" and "ascs" (first word + initials of the rest).
+		const acronyms = [
+			nameTokens.map((token) => token[0]).join(''),
+			nameTokens[0] + nameTokens.slice(1).map((token) => token[0]).join(''),
+		];
+		if (acronyms.includes(queryCompact)) {
+			return 90;
+		}
+	}
+	const queryTokens = query.split(' ');
+	const hits = queryTokens.filter((token) => nameTokens.includes(token)).length;
+	if (hits === queryTokens.length) {
+		return 70 + Math.round((20 * queryTokens.length) / Math.max(nameTokens.length, queryTokens.length));
+	}
+	if (queryCompact.length >= 3 && nameCompact.startsWith(queryCompact)) {
+		return 60 + Math.round((20 * queryCompact.length) / nameCompact.length);
+	}
+	if (hits > 0) {
+		return 30 + Math.round((30 * hits) / Math.max(queryTokens.length, nameTokens.length));
+	}
+	return 0;
+}
+
+/** Picks the shortcut the user most likely meant, or undefined when nothing matches well enough. */
+export function bestShortcutMatch(
+	intent: OpenIntent,
+	entries: readonly ShortcutEntry[]
+): (ShortcutEntry & { score: number }) | undefined {
+	let best: (ShortcutEntry & { score: number }) | undefined;
+	for (const entry of entries) {
+		const extension = extensionOf(entry.name);
+		if (!LAUNCHABLE_EXTENSIONS.has(extension)) {
+			continue;
+		}
+		let score = scoreShortcutName(intent.target, entry.name);
+		if (score === 0) {
+			continue;
+		}
+		// A ".url" is a web link; when the user names something "on the desktop" (or just an app
+		// name) they almost always mean the installed program, e.g. "ascs desktop" = ASC Studio.
+		if (extension === '.url') {
+			score -= intent.mentionsDesktop ? 40 : 15;
+		}
+		if (entry.source === 'startmenu') {
+			score -= intent.mentionsDesktop ? 15 : 5;
+		}
+		if (!best || score > best.score || (score === best.score && entry.name.length < best.name.length)) {
+			best = { ...entry, score };
+		}
+	}
+	return best && best.score >= MIN_SHORTCUT_SCORE ? best : undefined;
+}
+
 export function fallbackCandidates(agent: Pick<AgentRequest, 'fallbacks' | 'allowAutoFallback'>): FallbackModel[] {
 	const candidates = [
 		...(agent.fallbacks ?? []),

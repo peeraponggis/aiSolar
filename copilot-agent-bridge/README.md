@@ -15,6 +15,8 @@ Use the first two tools to discover exact vendor and model IDs, then ask Copilot
 
 Type `@bridge <your message>` directly in Copilot Chat instead of a plain message. It sends your message (plus the visible chat history) to whichever model is currently selected in the UI; if that model errors (out of quota, disabled, unavailable), it automatically retries the free-model defaults and then every other installed model, in order, until one answers — so the conversation keeps going without you having to reselect a model by hand. A reply that came from a fallback model says so at the bottom.
 
+"Open X" requests (`@bridge เปิด ASC Studio`, `@bridge open lm studio`) are handled without any model: the bridge matches the name against shortcuts on the Desktop (user, OneDrive, Public) and Start Menu — full name, spacing-insensitive, or abbreviation like "ascs" for ASC Studio — and launches the best match the same way a double-click would. It works even when every model is out of credit. Each `@bridge` request is logged to `%APPDATA%\Code\User\globalStorage\local.copilot-agent-bridge\bridge-log.jsonl`.
+
 `@bridge` can also call this extension's own tools while answering, including `agentBridgeRunCommand` — so it can actually open an app, run a script, or query the system instead of only describing the steps, the same way Copilot's own agent mode does. Every command still goes through VS Code's normal tool-confirmation dialog, showing the exact command before it runs.
 
 This does not change the normal (non-`@bridge`) chat — VS Code's own model selection has no extension hook for automatic mid-conversation failover, so a plain message still stops at the "monthly credit limit" card and needs a manual model switch.

@@ -1,6 +1,38 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests } from '../agentBridge';
+import { bestShortcutMatch, buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, parseOpenIntent, type ShortcutEntry } from '../agentBridge';
+
+const DESKTOP: ShortcutEntry[] = [
+	'ASC Showcase.lnk', 'ASC Studio Architecture.html', 'ASC Studio.lnk', 'ASC ปล่อยรุ่น.lnk', 'ASCS Projects.lnk',
+	'แผนผังระบบ ASC.lnk', 'ASC Architect.lnk', 'ASCs.url', 'LM Studio.lnk', 'Supabase Studio.lnk', 'asc.lnk',
+	'เปิดผู้ช่วย AI (ASC Studio).lnk', 'Visual Studio Code.lnk',
+].map((name) => ({ name, path: `C:\\Desktop\\${name}`, source: 'desktop' as const }));
+
+suite('Open-program intent', () => {
+	const cases: [string, string][] = [
+		['เปิด ascs desktop', 'ASC Studio.lnk'],
+		['เปิด ASC Studio ที่ Desktop', 'ASC Studio.lnk'],
+		['open asc studio', 'ASC Studio.lnk'],
+		['ช่วยเปิดโปรแกรม ASC Studio หน่อย', 'ASC Studio.lnk'],
+		['เปิด asc studio บน desktop ให้หน่อย', 'ASC Studio.lnk'],
+		['เปิด LM Studio', 'LM Studio.lnk'],
+		['เปิด ASC Architect ครับ', 'ASC Architect.lnk'],
+	];
+	for (const [prompt, expected] of cases) {
+		test(`"${prompt}" opens ${expected}`, () => {
+			const intent = parseOpenIntent(prompt);
+			assert.ok(intent, 'should be recognised as an open request');
+			assert.strictEqual(bestShortcutMatch(intent, DESKTOP)?.name, expected);
+		});
+	}
+
+	test('ignores questions and unknown targets', () => {
+		assert.strictEqual(parseOpenIntent('ASC Studio คืออะไร'), undefined);
+		const intent = parseOpenIntent('เปิดไฟล์ README.md');
+		assert.ok(intent);
+		assert.strictEqual(bestShortcutMatch(intent, DESKTOP), undefined);
+	});
+});
 
 suite('Agent bridge validation', () => {
 	test('registers all provider tools in the VS Code language model API', async () => {

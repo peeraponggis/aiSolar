@@ -1,6 +1,20 @@
 import * as cp from 'node:child_process';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, type AgentRequest, type FallbackModel } from './agentBridge';
+import {
+	bestShortcutMatch,
+	buildAgentPrompt,
+	DEFAULT_FALLBACKS,
+	fallbackCandidates,
+	LAUNCHABLE_EXTENSIONS,
+	parseAgentRequests,
+	parseOpenIntent,
+	type AgentRequest,
+	type FallbackModel,
+	type ShortcutEntry,
+} from './agentBridge';
 
 const MAX_RESPONSE_CHARS = 8000;
 const PROVIDER_TOOL = 'agent_bridge_list_providers';
@@ -42,6 +56,80 @@ function installedProviders(): Map<string, Set<string>> {
 		}
 	}
 	return providers;
+}
+
+let bridgeLogFile: string | undefined;
+
+/** One JSON line per `@bridge` request, so a run can be verified after the fact. */
+async function logBridge(entry: Record<string, unknown>): Promise<void> {
+	if (!bridgeLogFile) {
+		return;
+	}
+	try {
+		await fs.appendFile(bridgeLogFile, `${JSON.stringify({ time: new Date().toISOString(), ...entry })}\n`, 'utf8');
+	} catch {
+		// Logging must never break a chat turn.
+	}
+}
+
+function shortcutDirectories(): { dir: string; source: ShortcutEntry['source']; depth: number }[] {
+	const home = os.homedir();
+	const dirs: { dir: string; source: ShortcutEntry['source']; depth: number }[] = [
+		{ dir: path.join(home, 'Desktop'), source: 'desktop', depth: 0 },
+		{ dir: path.join(process.env.OneDrive ?? path.join(home, 'OneDrive'), 'Desktop'), source: 'desktop', depth: 0 },
+	];
+	if (process.env.PUBLIC) {
+		dirs.push({ dir: path.join(process.env.PUBLIC, 'Desktop'), source: 'desktop', depth: 0 });
+	}
+	if (process.env.APPDATA) {
+		dirs.push({ dir: path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), source: 'startmenu', depth: 2 });
+	}
+	if (process.env.ProgramData) {
+		dirs.push({ dir: path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), source: 'startmenu', depth: 2 });
+	}
+	return dirs;
+}
+
+async function listShortcuts(): Promise<ShortcutEntry[]> {
+	const entries: ShortcutEntry[] = [];
+	const seen = new Set<string>();
+	const walk = async (dir: string, source: ShortcutEntry['source'], depth: number): Promise<void> => {
+		let items: import('node:fs').Dirent[];
+		try {
+			items = await fs.readdir(dir, { withFileTypes: true });
+		} catch {
+			return;
+		}
+		for (const item of items) {
+			const fullPath = path.join(dir, item.name);
+			if (item.isDirectory()) {
+				if (depth > 0) {
+					await walk(fullPath, source, depth - 1);
+				}
+				continue;
+			}
+			const key = fullPath.toLowerCase();
+			if (!seen.has(key) && LAUNCHABLE_EXTENSIONS.has(path.extname(item.name).toLowerCase())) {
+				seen.add(key);
+				entries.push({ name: item.name, path: fullPath, source });
+			}
+		}
+	};
+	for (const { dir, source, depth } of shortcutDirectories()) {
+		await walk(dir, source, depth);
+	}
+	return entries;
+}
+
+/** Opens a shortcut/program the same way double-clicking it would. Rejects if the OS refuses. */
+function launchShortcut(fullPath: string): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const child = process.platform === 'win32'
+			? cp.spawn('cmd.exe', ['/d', '/s', '/c', `"start "" "${fullPath}""`], { windowsHide: true, windowsVerbatimArguments: true, stdio: 'ignore' })
+			: cp.spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [fullPath], { stdio: 'ignore' });
+		child.once('error', reject);
+		child.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`launcher exited with code ${code}`))));
+	});
 }
 
 function resultText(text: string): vscode.LanguageModelToolResult {
@@ -292,6 +380,29 @@ const MAX_DISCOVERED_CANDIDATES = 6;
 
 function createBridgeChatHandler(): vscode.ChatRequestHandler {
 	return async (request, context, stream, token) => {
+		// "Open X" is handled directly, without any model: free fallback models often refuse to call
+		// tools ("I'm an AI, I can't open programs"), and this must keep working even when every
+		// model is out of credit.
+		const openIntent = parseOpenIntent(request.prompt);
+		if (openIntent) {
+			const match = bestShortcutMatch(openIntent, await listShortcuts());
+			if (match) {
+				stream.progress(`กำลังเปิด ${match.name}…`);
+				try {
+					await launchShortcut(match.path);
+					stream.markdown(`เปิด **${path.parse(match.name).name}** ให้แล้วครับ\n\n\`${match.path}\``);
+					await logBridge({ kind: 'open', prompt: request.prompt, target: match.path, score: match.score, ok: true });
+					return {};
+				} catch (error) {
+					const message = error instanceof Error ? error.message : String(error);
+					stream.markdown(`เปิด **${path.parse(match.name).name}** ไม่สำเร็จ: ${message}\n\n\`${match.path}\``);
+					await logBridge({ kind: 'open', prompt: request.prompt, target: match.path, ok: false, error: message });
+					return { errorDetails: { message } };
+				}
+			}
+			await logBridge({ kind: 'open-nomatch', prompt: request.prompt, target: openIntent.target });
+		}
+
 		const providers = installedProviders();
 		const primary: FallbackModel | undefined = request.model
 			? { vendor: request.model.vendor, modelId: request.model.id }
@@ -342,6 +453,7 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 				if (result.usedFallback) {
 					stream.markdown(`\n\n---\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
 				}
+				await logBridge({ kind: 'model', prompt: request.prompt, model: `${result.candidate.vendor}/${result.candidate.modelId}`, ok: true, reply: result.text.slice(0, 300) });
 				return {};
 			}
 			attempts.push(...result.attempts);
@@ -354,12 +466,14 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 				if ('text' in result) {
 					stream.markdown(result.text);
 					stream.markdown(`\n\n---\n*(ตอบโดย \`${result.candidate.vendor}/${result.model.name}\` — โมเดลหลักใช้ไม่ได้ จึงสลับให้อัตโนมัติ)*`);
+					await logBridge({ kind: 'model', prompt: request.prompt, model: `${result.candidate.vendor}/${result.candidate.modelId}`, ok: true, reply: result.text.slice(0, 300) });
 					return {};
 				}
 				attempts.push(...result.attempts);
 			}
 		}
 
+		await logBridge({ kind: 'model', prompt: request.prompt, ok: false, attempts });
 		stream.markdown(`ลองทุกโมเดลที่มีแล้วไม่สำเร็จเลย:\n${attempts.map((attempt) => `- ${attempt}`).join('\n')}`);
 		return { errorDetails: { message: 'All candidate models failed.' } };
 	};
@@ -538,6 +652,9 @@ class RunCommandTool implements vscode.LanguageModelTool<RunCommandInput> {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
+	const logDir = context.globalStorageUri.fsPath;
+	bridgeLogFile = path.join(logDir, 'bridge-log.jsonl');
+	void fs.mkdir(logDir, { recursive: true }).catch(() => { bridgeLogFile = undefined; });
 	context.subscriptions.push(
 		vscode.lm.registerTool(PROVIDER_TOOL, new ListProvidersTool()),
 		vscode.lm.registerTool(MODELS_TOOL, new ListModelsTool()),

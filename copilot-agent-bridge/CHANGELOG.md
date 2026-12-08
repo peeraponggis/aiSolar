@@ -6,6 +6,14 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [0.0.13] - 2026-12-08 — โดย ลุงพี
+
+- **`@bridge` เปิดโปรแกรมได้จริงทุกครั้ง ไม่ต้องพึ่งโมเดล** — ทดสอบจริงพบโมเดลฟรีปฏิเสธการเรียกเครื่องมือ ("ฉันเป็น AI เปิดโปรแกรมไม่ได้") แม้มีข้อความสั่งแล้ว จึงให้ `@bridge` จับคำสั่งแบบ "เปิด …" / "open …" เอง แล้วหา shortcut ที่ตรงที่สุดบน Desktop (Desktop · OneDrive\Desktop · Public) และ Start Menu แล้วเปิดเหมือนดับเบิลคลิก — ใช้ได้แม้ทุกโมเดลหมดเครดิต
+- จับคู่ชื่อแบบยืดหยุ่น: ชื่อเต็ม · ไม่สนเว้นวรรค · ชื่อย่อ (เช่น "ascs" = ASC Studio) · ตัดคำลงท้าย "ที่ Desktop / ให้หน่อย / ครับ" · ให้ความสำคัญโปรแกรม (.lnk) มากกว่าลิงก์เว็บ (.url) · ไม่มั่นใจพอ (คะแนน < 70) = ส่งต่อให้โมเดลตามเดิม
+- บันทึกผลทุกคำขอของ `@bridge` ลง `%APPDATA%\Code\User\globalStorage\local.copilot-agent-bridge\bridge-log.jsonl` เพื่อตรวจย้อนหลังได้
+- ทดสอบจริงใน VS Code ด้วย `code chat "@bridge …"` 5 ประโยค ("เปิด ascs desktop" · "เปิด ASC Studio ที่ Desktop" · "open asc studio" · "ช่วยเปิดโปรแกรม ASC Studio หน่อย" · "เปิด asc studio บน desktop ให้หน่อย") — เปิดหน้าต่าง ASC Studio สำเร็จครบ 5/5
+- เทสต์ 17 ตัวผ่านหมด (เพิ่ม 8 ตัวสำหรับการจับคำสั่ง/จับคู่ชื่อ shortcut)
+
 ## [0.0.12] - 2026-12-08 — โดย ลุงพี
 
 - **แก้ `@bridge` ที่ยังบอกวิธีทำแทนที่จะลงมือทำจริง** — ทดสอบจริงพบว่าโมเดลฟรี (NVIDIA Nemotron 3 Nano Omni) ไม่ยอมเรียก `agent_bridge_run_command` เอง แม้จะส่งรายการเครื่องมือไปให้แล้ว สาเหตุคือ `justification` ที่ส่งให้ `sendRequest` เป็นแค่ข้อความสำหรับกล่องขออนุญาตที่ผู้ใช้เห็น **ไม่ได้ถูกส่งเข้าไปในบทสนทนาที่โมเดลเห็นเลย** และ chat message API ไม่มี role "system" ให้ใช้
