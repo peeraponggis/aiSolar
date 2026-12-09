@@ -20,7 +20,8 @@ import {
 	type FallbackModel,
 	type ShortcutEntry,
 } from './agentBridge';
-import { confident, isProgramQuestion, kbContextMessage, kbDirectAnswer, KbIndex, kbNotFound, sourceLabel, usableHits, type KbData, type KbHit } from './kb';
+import { confident, isProgramQuestion, kbContextMessage, kbDirectAnswer, KbIndex, kbMissLabel, kbMissMessage, kbNotFound, sourceLabel, usableHits, type KbData, type KbHit } from './kb';
+import { codeContextMessages, EditFileTool, FindFilesTool, ReadFileTool, SearchTextTool } from './workspaceTools';
 
 const MAX_RESPONSE_CHARS = 8000;
 const PROVIDER_TOOL = 'agent_bridge_list_providers';
@@ -78,7 +79,21 @@ async function logBridge(entry: Record<string, unknown>): Promise<void> {
 	}
 }
 
-function shortcutDirectories(): { dir: string; source: ShortcutEntry['source']; depth: number }[] {
+let kbGapFile: string | undefined;
+
+/** ASC Studio questions the KB did not cover (v0.0.17) — one JSON line each, to add to docs/knowledge later. */
+async function logKbGap(prompt: string, near: KbHit[]): Promise<void> {
+	if (!kbGapFile) {
+		return;
+	}
+	try {
+		await fs.appendFile(kbGapFile, `${JSON.stringify({ time: new Date().toISOString(), prompt, near: near.slice(0, 3).map((h) => h.chunk.title) })}\n`, 'utf8');
+	} catch {
+		// Logging must never break a chat turn.
+	}
+}
+
+function shortcutDirectories():{ dir: string; source: ShortcutEntry['source']; depth: number }[] {
 	const home = os.homedir();
 	const dirs: { dir: string; source: ShortcutEntry['source']; depth: number }[] = [
 		{ dir: path.join(home, 'Desktop'), source: 'desktop', depth: 0 },
@@ -161,7 +176,7 @@ interface AgentToolContext {
 	onToolCall?: (toolName: string) => void;
 }
 
-const MAX_TOOL_ROUNDS = 6;
+const MAX_TOOL_ROUNDS = 10;   // code chat reads several files before answering (v0.0.17)
 const TOOL_ROUND_TIMEOUT_MS = 30000;
 
 /** Runs one candidate model with tool-calling enabled: feeds its tool calls through
@@ -607,19 +622,22 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 		stream.progress('กำลังค้นคลังความรู้ ASC Studio…');
 		const kb = await loadKb();
 		let kbHits: KbHit[] = [];
+		let kbMiss: KbHit[] | undefined;
 		if (kb) {
 			const hits = kb.search(request.prompt, 4);
 			const programQ = isProgramQuestion(request.prompt, hits);
 			if (confident(hits) || (programQ && hits[0] && hits[0].coverage >= 0.3)) {
 				kbHits = usableHits(hits);
 			} else if (programQ) {
+				// Not in the KB (v0.0.17 · ลุงพี 10 Dec 2026): say so first, then let the model answer —
+				// labelled 🌐 "not from the manual". The question is kept in kb-gaps.jsonl for adding to the KB later.
+				kbMiss = hits;
 				stream.markdown(kbNotFound(hits));
-				stream.markdown(`\n\n---\n*📚 ค้นคลังความรู้ ASC Studio (${kb.version} · ${kb.size} ท่อน) แล้ว ไม่พบเรื่องนี้*`);
 				await logBridge({ kind: 'kb-miss', prompt: request.prompt, near: hits.slice(0, 3).map((h) => h.chunk.id) });
-				return {};
+				await logKbGap(request.prompt, hits);
 			}
 		}
-		const kbFooter = (answer: string): string => `\n\n---\n*${sourceLabel(answer, kbHits, kb?.version)}*`;
+		const kbFooter = (answer: string): string => `\n\n---\n*${kbMiss ? kbMissLabel(kb?.version) : sourceLabel(answer, kbHits, kb?.version)}*`;
 
 		const providers = installedProviders();
 		const primary: FallbackModel | undefined = request.model
@@ -642,13 +660,19 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 		// instruction to actually act has to be a real message in the conversation itself.
 		const toolInstruction = agentTools
 			? [vscode.LanguageModelChatMessage.User(
-				'You have tools available, including agent_bridge_run_command, which runs a real shell command on the user\'s own machine and returns its output. ' +
+				'You have tools available, including agent_bridge_run_command, which runs a real shell command on the user\'s own machine and returns its output, ' +
+				'and file tools for coding work: agent_bridge_find_files, agent_bridge_search_text and agent_bridge_read_file to look at the workspace, and agent_bridge_edit_file to change a file (the user confirms each edit). ' +
+				'For code questions, read the relevant files first instead of guessing their contents. ' +
 				'When the user asks you to open an application, run a script, check or change something on their machine, or otherwise take an action, you must call the appropriate tool yourself and report what actually happened — do not just describe the steps for the user to do manually. ' +
 				'Only answer in plain text, with no tool call, when the request is a question that does not require taking an action.'
 			)]
 			: [];
-		const kbMessage = kbHits.length && kb ? [vscode.LanguageModelChatMessage.User(kbContextMessage(kbHits, kb.version))] : [];
-		const messages = [...toolInstruction, ...chatHistoryMessages(context), ...kbMessage, vscode.LanguageModelChatMessage.User(request.prompt)];
+		const kbMessage = kbHits.length && kb ? [vscode.LanguageModelChatMessage.User(kbContextMessage(kbHits, kb.version))]
+			: kbMiss ? [vscode.LanguageModelChatMessage.User(kbMissMessage(kbMiss))] : [];
+		// Code chat (v0.0.17): files attached with #file / selection, or the open editor when the prompt is about code.
+		const codeContext = await codeContextMessages(request);
+		if (codeContext.label) {stream.progress(`อ่าน ${codeContext.label}…`);}
+		const messages = [...toolInstruction, ...chatHistoryMessages(context), ...kbMessage, ...codeContext.messages, vscode.LanguageModelChatMessage.User(request.prompt)];
 
 		// Staged, cheapest-first: only pay for the expensive "discover every installed model"
 		// step if the primary model AND the fixed free-model defaults both failed.
@@ -695,6 +719,10 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 		}
 
 		await logBridge({ kind: 'model', prompt: request.prompt, ok: false, attempts, kb: kbHits.map((h) => h.chunk.id) });
+		if (kbMiss) {
+			stream.markdown(`*(ไม่มีโมเดล AI ที่ใช้ได้ตอนนี้ จึงตอบต่อไม่ได้ — ลองใหม่อีกครั้ง หรือเปิดโมเดลในเครื่อง)*\n\n${attempts.map((attempt) => `- ${attempt}`).join('\n')}`);
+			return { errorDetails: { message: 'All candidate models failed.' } };
+		}
 		if (kbHits.length) {
 			// No model left, but the KB has the answer: show it as the program's no-AI mode does.
 			stream.markdown(kbDirectAnswer(kbHits));
@@ -881,12 +909,24 @@ class RunCommandTool implements vscode.LanguageModelTool<RunCommandInput> {
 export function activate(context: vscode.ExtensionContext): void {
 	const logDir = context.globalStorageUri.fsPath;
 	bridgeLogFile = path.join(logDir, 'bridge-log.jsonl');
-	void fs.mkdir(logDir, { recursive: true }).catch(() => { bridgeLogFile = undefined; });
+	kbGapFile = path.join(logDir, 'kb-gaps.jsonl');
+	void fs.mkdir(logDir, { recursive: true }).catch(() => { bridgeLogFile = undefined; kbGapFile = undefined; });
 	context.subscriptions.push(
 		vscode.lm.registerTool(PROVIDER_TOOL, new ListProvidersTool()),
 		vscode.lm.registerTool(MODELS_TOOL, new ListModelsTool()),
 		vscode.lm.registerTool(DELEGATE_TOOL, new DelegateTool()),
 		vscode.lm.registerTool(RUN_COMMAND_TOOL, new RunCommandTool()),
+		vscode.lm.registerTool('agent_bridge_read_file', new ReadFileTool()),
+		vscode.lm.registerTool('agent_bridge_find_files', new FindFilesTool()),
+		vscode.lm.registerTool('agent_bridge_search_text', new SearchTextTool()),
+		vscode.lm.registerTool('agent_bridge_edit_file', new EditFileTool()),
+		vscode.commands.registerCommand('copilotAgentBridge.openKbGaps', async () => {
+			if (!kbGapFile || !(await exists(kbGapFile))) {
+				void vscode.window.showInformationMessage('ยังไม่มีคำถามที่ไม่พบในคลังความรู้ ASC Studio');
+				return;
+			}
+			await vscode.window.showTextDocument(vscode.Uri.file(kbGapFile));
+		}),
 		vscode.chat.createChatParticipant(CHAT_PARTICIPANT, createBridgeChatHandler())
 	);
 }

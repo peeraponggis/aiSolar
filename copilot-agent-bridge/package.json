@@ -2,8 +2,8 @@
   "name": "copilot-agent-bridge",
   "publisher": "local",
   "displayName": "copilot-agent-bridge",
-  "description": "Delegate tasks to installed VS Code AI model providers from Copilot agent mode.",
-  "version": "0.0.16",
+  "description": "AI chat and code chat for VS Code with automatic free/local model fallback, ASC Studio knowledge base and ASC Studio jobs.",
+  "version": "0.0.17",
   "engines": {
     "vscode": "^1.139.0"
   },
@@ -18,7 +18,7 @@
         "id": "copilotAgentBridge.bridge",
         "name": "bridge",
         "fullName": "Agent Bridge",
-        "description": "Chat like normal, but automatically fall back to a free/local model if the primary one is out of quota or unavailable.",
+        "description": "Chat or code like normal (reads #file / selection / open file, can search, read and edit files with your OK) — falls back to a free/local model automatically, and answers ASC Studio questions from its knowledge base first.",
         "isSticky": true
       }
     ],
@@ -170,6 +170,122 @@
           ],
           "additionalProperties": false
         }
+      },
+      {
+        "name": "agent_bridge_find_files",
+        "displayName": "Find Files",
+        "toolReferenceName": "agentBridgeFindFiles",
+        "userDescription": "Find files in the workspace by glob pattern.",
+        "modelDescription": "Lists workspace files matching a glob such as **/*.ts or src/**/app*.ts (node_modules, .git, out, dist excluded). Use before reading files you do not know the path of.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "glob": {
+              "maxLength": 500,
+              "description": "Glob pattern relative to the workspace.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxResults": {
+              "type": "number",
+              "description": "Default 100, max 500."
+            }
+          },
+          "required": [
+            "glob"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_search_text",
+        "displayName": "Search Text In Files",
+        "toolReferenceName": "agentBridgeSearchText",
+        "userDescription": "Search text or a regex across workspace files.",
+        "modelDescription": "Searches workspace files for a literal text (or regex when isRegex is true), case-insensitive, and returns up to 60 matches as path:line: text. Optional glob limits the files.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "isRegex": {
+              "type": "boolean"
+            },
+            "glob": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_read_file",
+        "displayName": "Read File",
+        "toolReferenceName": "agentBridgeReadFile",
+        "userDescription": "Read a file (or a line range) with line numbers.",
+        "modelDescription": "Returns a file's text with line numbers. Path may be relative to the workspace or absolute; files outside the workspace ask the user first. Use startLine/endLine for large files.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "startLine": {
+              "type": "number"
+            },
+            "endLine": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_edit_file",
+        "displayName": "Edit File",
+        "toolReferenceName": "agentBridgeEditFile",
+        "userDescription": "Replace one exact piece of text in a file, or create a new file. Always asks first.",
+        "modelDescription": "Replaces oldText (must occur exactly once, character for character) with newText in the file and saves it. To create a new file pass oldText as an empty string. Always shown to the user for confirmation; refuses secret files (.env, keys). Read the file first so oldText matches exactly.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "oldText": {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            "newText": {
+              "maxLength": 100000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "oldText",
+            "newText"
+          ],
+          "additionalProperties": false
+        }
       }
     ],
     "configuration": {
@@ -178,7 +294,7 @@
         "copilotAgentBridge.ascsAgentScript": {
           "type": "string",
           "default": "",
-          "description": "Path to ascs_agent.py (ASC Studio Playwright driver). Empty = <drive>:\\LocalAI\u0007iSolar\\design-auto\\scripts\u0007scs-agent\u0007scs_agent.py"
+          "description": "Path to ascs_agent.py (ASC Studio Playwright driver). Empty = <drive>:\\LocalAI\\aiSolar\\design-auto\\scripts\\ascs-agent\\ascs_agent.py"
         },
         "copilotAgentBridge.kbPath": {
           "type": "string",
@@ -191,7 +307,14 @@
           "description": "Python with Playwright for ascs_agent.py. Empty = design-auto\\.venv\\Scripts\\python.exe"
         }
       }
-    }
+    },
+    "commands": [
+      {
+        "title": "เปิดรายการคำถามที่ไม่พบในคลังความรู้ ASC Studio",
+        "command": "copilotAgentBridge.openKbGaps",
+        "category": "Agent Bridge"
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",

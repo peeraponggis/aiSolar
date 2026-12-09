@@ -2,7 +2,8 @@ import * as assert from 'assert';
 import * as fs from 'node:fs';
 import * as vscode from 'vscode';
 import { ascsAgentArgs, bestShortcutMatch, isCapabilityQuestion, buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, parseAscsIntent, parseOpenIntent, type ShortcutEntry } from '../agentBridge';
-import { confident, isProgramQuestion, kbContextMessage, kbDirectAnswer, KbIndex, kbNotFound, sourceLabel, type KbChunk } from '../kb';
+import { confident, isProgramQuestion, kbContextMessage, kbDirectAnswer, KbIndex, kbMissLabel, kbMissMessage, kbNotFound, sourceLabel, type KbChunk } from '../kb';
+import { isSecretPath, planEdit, wantsEditorContext } from '../workspaceTools';
 
 const DESKTOP: ShortcutEntry[] = [
 	'ASC Showcase.lnk', 'ASC Studio Architecture.html', 'ASC Studio.lnk', 'ASC ปล่อยรุ่น.lnk', 'ASCS Projects.lnk',
@@ -196,19 +197,48 @@ suite('Knowledge base before answering (v0.0.16)', () => {
 	test('model message carries the chunks and the no-guess rule', () => {
 		const msg = kbContextMessage(kb.search('DVC คืออะไร'), '0.0.0+test');
 		assert.ok(msg.includes('เส้นผ่านศูนย์กลางนอกของสาย'));
-		assert.ok(msg.includes('ห้ามเดา'));
+		assert.ok(msg.includes('ห้ามแต่งขั้นตอน'));
+		assert.ok(msg.includes('ไม่ได้มาจากคู่มือ'));
 	});
 	test('no model: answers straight from the KB without the question line', () => {
 		const text = kbDirectAnswer(kb.search('ส่งออกทั้งหมดยังไง'));
 		assert.ok(text.includes('กดปุ่ม ส่งออกทั้งหมด'));
 		assert.ok(!text.includes('ถาม:'));
 	});
-	test('not in the KB: says so instead of guessing', () => {
+	test('not in the KB (v0.0.17): says so first, then the AI answers labelled 🌐 not-from-the-manual', () => {
 		assert.ok(kbNotFound([]).startsWith('ไม่มีเรื่องนี้ในคลังความรู้ของ ASC Studio'));
+		assert.ok(kbNotFound([]).includes('ไม่ได้มาจากคู่มือ'));
+		const m = kbMissMessage(kb.search('ปุ่มพิมพ์สติกเกอร์อยู่ตรงไหน'));
+		assert.ok(m.includes('ห้ามยืนยันชื่อปุ่ม'));
+		assert.ok(m.includes('ห้ามใส่เลขอ้างอิง'));
+		assert.match(kbMissLabel('1.0'), /^🌐 .*ไม่ได้มาจากคู่มือ/);
 	});
 	test('how-to questions go to the KB, not to a job run', () => {
 		assert.strictEqual(parseAscsIntent('แก้ขนาดสายไฟยังไง'), undefined);
 		assert.strictEqual(parseAscsIntent('ตรวจสายไฟตรงไหน'), undefined);
 		assert.deepStrictEqual(ascsAgentArgs(parseAscsIntent('ตรวจสายไฟ')!), ['run']);
+	});
+});
+
+suite('code chat tools (v0.0.17)', () => {
+	test('edit = exactly one match · new file only when oldText is empty', () => {
+		assert.deepStrictEqual(planEdit('a b c', 'b', 'X'), { text: 'a X c' });
+		assert.ok('error' in planEdit('a b b', 'b', 'X'));
+		assert.ok('error' in planEdit('a', 'z', 'X'));
+		assert.ok('error' in planEdit('a', '', 'X'));
+		assert.deepStrictEqual(planEdit(undefined, '', 'new'), { text: 'new' });
+		assert.ok('error' in planEdit(undefined, 'x', 'new'));
+	});
+	test('never edits secret files', () => {
+		assert.ok(isSecretPath('F:\\proj\\.env'));
+		assert.ok(isSecretPath('F:\\proj\\.env.local'));
+		assert.ok(isSecretPath('F:\\LocalAI\\notify\\notify.json'));
+		assert.ok(isSecretPath('F:\\secrets\\token.txt'));
+		assert.ok(!isSecretPath('F:\\proj\\src\\app.ts'));
+	});
+	test('open editor goes with code questions only', () => {
+		assert.ok(wantsEditorContext('อธิบายโค้ดนี้'));
+		assert.ok(wantsEditorContext('แก้บั๊กใน app.ts'));
+		assert.ok(!wantsEditorContext('ภาษีที่ดินคิดยังไง'));
 	});
 });
