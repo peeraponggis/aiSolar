@@ -44,7 +44,7 @@ FALLBACK_MODELS = [
     "hermes3:3b",
 ]
 NUM_CTX = 4096          # เท่ากับ Local Translator - รัน 100% GPU บน VRAM 4GB
-KEEP_ALIVE = "30m"
+KEEP_ALIVE = "2h"   # เดิม 30m: เกินครึ่งชม.โมเดลหลุดโหลด คำถามแรกจ่ายเวลาโหลดใหม่ (จูนร่วมกับ Multi Tools 10 ธ.ค. 2569)
 THINK_RE = re.compile(r"<think>.*?</think>\s*", re.S)
 
 

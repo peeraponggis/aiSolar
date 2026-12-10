@@ -36,6 +36,9 @@ RISK_TIER = {
     "read_file": "A",
     "list_ui_controls": "A",
     "translate_file": "B",
+    "list_apps": "A",
+    "copy_file": "B",
+    "move_file": "C",   # ย้าย = ต้นฉบับหายจากที่เดิม ต้องยืนยันก่อนเสมอ
     "write_file": "B",
     "click_control": "B",
     "type_text": "B",

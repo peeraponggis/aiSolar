@@ -48,6 +48,33 @@ TOOLS = [
         }, "required": ["name"]},
     }},
     {"type": "function", "function": {
+        "name": "list_apps",
+        "description": (
+            "ดูรายชื่อโปรแกรมที่ติดตั้งจริงในเครื่องนี้ (จาก Start Menu, Desktop, ทะเบียน Windows และแอป UWP) "
+            "ใช้เมื่อผู้ใช้ถามว่าเครื่องนี้มีโปรแกรมอะไรบ้าง หรือเมื่อไม่แน่ใจชื่อโปรแกรมที่จะเปิด — เรียกดูก่อน launch_app เสมอ "
+            "ระบุคำค้นได้เพื่อกรองเฉพาะที่ตรงกัน"
+        ),
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "คำค้นชื่อโปรแกรม (ไม่ระบุ = ดูทั้งหมด)"},
+        }},
+    }},
+    {"type": "function", "function": {
+        "name": "copy_file",
+        "description": "คัดลอกไฟล์หรือโฟลเดอร์ทั้งต้นไม้ไปปลายทางที่ระบุ (ไฟล์ต้นฉบับยังอยู่เหมือนเดิม)",
+        "parameters": {"type": "object", "properties": {
+            "src": {"type": "string", "description": "path ต้นทาง"},
+            "dst": {"type": "string", "description": "path ปลายทาง"},
+        }, "required": ["src", "dst"]},
+    }},
+    {"type": "function", "function": {
+        "name": "move_file",
+        "description": "ย้ายไฟล์หรือโฟลเดอร์ไปปลายทางใหม่ (ที่เดิมจะไม่มีไฟล์นี้แล้ว) ต้องขออนุญาตผู้ใช้ก่อนเสมอ",
+        "parameters": {"type": "object", "properties": {
+            "src": {"type": "string", "description": "path ต้นทาง"},
+            "dst": {"type": "string", "description": "path ปลายทาง"},
+        }, "required": ["src", "dst"]},
+    }},
+    {"type": "function", "function": {
         "name": "run_shell",
         "description": (
             "รันคำสั่ง PowerShell หนึ่งคำสั่ง แล้วคืนผลลัพธ์ (stdout/stderr) "
@@ -167,6 +194,19 @@ def _write_file(args, ctx):
     return files.write_file(args.get("path", ""), args.get("content", ""))
 
 
+def _list_apps(args, ctx):
+    from tools import app_catalog
+    return app_catalog.list_apps(args.get("query") or None)
+
+
+def _copy_file(args, ctx):
+    return files.copy_file(args.get("src", ""), args.get("dst", ""))
+
+
+def _move_file(args, ctx):
+    return files.move_file(args.get("src", ""), args.get("dst", ""))
+
+
 def _delete_file(args, ctx):
     return files.delete_file(args.get("path", ""))
 
@@ -196,6 +236,9 @@ DISPATCH = {
     "find_file": _find_file,
     "read_file": _read_file,
     "write_file": _write_file,
+    "list_apps": _list_apps,
+    "copy_file": _copy_file,
+    "move_file": _move_file,
     "delete_file": _delete_file,
     "translate_file": _translate_file,
     "list_ui_controls": _list_ui_controls,

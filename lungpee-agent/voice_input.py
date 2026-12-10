@@ -72,16 +72,70 @@ def _get_model():
     return _model
 
 
+def _device_name(dev):
+    try:
+        return (dev.get("name") or "").strip()
+    except Exception:
+        try:
+            return (dev["name"] or "").strip()
+        except Exception:
+            return str(dev).strip()
+
+
+def _is_input_device(dev):
+    try:
+        return int(dev.get("max_input_channels") or 0) > 0
+    except Exception:
+        try:
+            return int(dev["max_input_channels"]) > 0
+        except Exception:
+            return False
+
+
+def list_input_devices():
+    """รายชื่อไมค์ในเครื่อง (ชื่ออุปกรณ์ ไม่เอาซ้ำ) — ใช้ทำช่องเลือกไมค์ในหน้าตั้งค่า
+    หมายเหตุ: sd.query_devices(kind="input") คืน dict ของอุปกรณ์เริ่มต้นตัวเดียว ไม่ใช่รายการทั้งหมด
+    จึงต้องดึง query_devices() ทั้งหมดแล้วกรอง max_input_channels > 0
+    คืน [] ถ้า sounddevice เปิดอุปกรณ์ไม่ได้ (หน้าตั้งค่าจะเหลือแค่ค่าเริ่มต้นของ Windows)"""
+    try:
+        names = []
+        for dev in sd.query_devices():
+            if not _is_input_device(dev):
+                continue
+            name = _device_name(dev)
+            if name and name not in names:
+                names.append(name)
+        return names
+    except Exception:
+        log.warning("อ่านรายชื่อไมค์ไม่ได้", exc_info=True)
+        return []
+
+
 class VoiceInput:
     """q: queue.Queue ของ agent.py - ส่งผลลัพธ์กลับเป็น ("stt_recording", bool) /
     ("stt_done", text) / ("stt_error", msg) ให้ main loop อ่านแล้วส่งต่อให้ agent ประมวลผล"""
 
-    def __init__(self, q):
+    def __init__(self, q, device_name=""):
         self.q = q
+        self.device_name = device_name or ""  # ชื่อไมค์จากหน้าตั้งค่า (ว่าง = ค่าเริ่มต้นของ Windows)
         self.recording = False
         self._frames = []
         self._stream = None
         self._max_timer = None
+
+    def _resolve_device(self):
+        """ชื่อไมค์ที่เก็บไว้ -> ดัชนีอุปกรณ์ปัจจุบัน (เลขลำดับเปลี่ยนได้เวลาเสียบ/ถอด จึงเก็บเป็นชื่อ)
+        หาไม่เจอ/ไม่ได้เลือก = None (ใช้ค่าเริ่มต้นของ Windows)"""
+        if not self.device_name:
+            return None
+        try:
+            for idx, dev in enumerate(sd.query_devices()):
+                if _is_input_device(dev) and _device_name(dev) == self.device_name:
+                    return idx
+            log.warning("ไม่พบไมค์ที่เลือกไว้ (%s) — ใช้ไมค์เริ่มต้นของ Windows แทน", self.device_name)
+        except Exception:
+            log.warning("หาไมค์ที่เลือกไว้ไม่สำเร็จ — ใช้ไมค์เริ่มต้นของ Windows แทน", exc_info=True)
+        return None
 
     def toggle(self):
         self.stop() if self.recording else self.start()
@@ -98,7 +152,7 @@ class VoiceInput:
             self._frames.append(indata.copy())
 
         try:
-            self._stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", callback=callback)
+            self._stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", callback=callback, device=self._resolve_device())
             self._stream.start()
         except Exception as e:
             log.warning("เปิดไมโครโฟนไม่ได้", exc_info=True)

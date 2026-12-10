@@ -50,11 +50,60 @@ def detect_lang(text):
     return "th" if thai / len(letters) > 0.3 else "en"
 
 
-def clean_for_tts(text):
+_URL_RE = re.compile(r"https?://[^\s)\]\"']+")
+_MD_LINK_RE = re.compile(r"\[([^\]]*)\]\((https?://[^)\s]+)\)")
+_LONG_TOKEN_LIMIT = 32   # โค้ดในบรรทัด (เช่น `...`) ยาวกว่านี้ถือเป็นโค้ดยาว ไม่ต้องอ่านออกเสียง
+_BARE_TOKEN_LIMIT = 61   # คำเดียวไม่มีวรรคยาวกว่านี้ (แฮช/ข้อมูลดิบ) ไม่ต้องอ่านออกเสียง
+
+
+def _shorten_url(url):
+    """URL ยาว: พูดแค่บอกว่าเป็นลิงก์ของเว็บไหน ไม่ต้องอ่าน path ยาวออกเสียง"""
+    if len(url) <= 45:
+        return url
+    host = re.sub(r"^https?://", "", url).split("/")[0].split("?")[0]
+    return f"(ลิงก์ {host})"
+
+
+def _url_speech_repl(m):
+    return _shorten_url(m.group(0))
+
+
+def _md_link_repl(m):
+    label = m.group(1).strip()
+    if label:
+        return label  # อ่านเฉพาะข้อความลิงก์ ไม่ต้องอ่าน URL ยาวข้างใน (ฉบับเต็มอยู่ในข้อความตอบ)
+    return _shorten_url(m.group(2))
+
+
+def clean_for_tts(text, summarize=True):
+    """กรองข้อความก่อนพูด: บล็อกโค้ด (```) ข้ามไปพูดสรุปครั้งเดียวแทนการอ่านโค้ด,
+    ลิงก์ markdown อ่านเฉพาะข้อความลิงก์, URL ยาวพูดแค่ชื่อเว็บ, โค้ดในบรรทัดยาว ๆ ไม่ต้องอ่าน
+    summarize=False = อ่านตามข้อความ (ตัดแค่เครื่องหมายบล็อกโค้ด/backtick) ตามตัวเลือกในหน้าตั้งค่า"""
     lines = []
-    for line in text.strip().split("\n"):
-        line = re.sub(r"\[.*?\]", "", line.strip())
-        line = re.sub(r"^[—\-–•*]+\s*", "", line).strip()
+    in_code = False
+    for raw_line in text.strip().split("\n"):
+        line = raw_line.strip()
+        if line.startswith("```"):
+            if summarize and not in_code:
+                lang = line[3:].strip()
+                lines.append(f"มีโค้ด{'ภาษา ' + lang + ' ' if lang else ''}ครับ ผมจะไม่ต้องอ่านโค้ดออกเสียง จะสรุปสั้น ๆ ให้ครับ")
+            in_code = not in_code
+            continue
+        if in_code and summarize:
+            continue
+        if summarize:
+            line = _MD_LINK_RE.sub(_md_link_repl, line)
+            line = _URL_RE.sub(_url_speech_repl, line)
+
+            def _inline_code_repl(m):
+                code = m.group(1).strip()
+                return code if len(code) <= _LONG_TOKEN_LIMIT and " " not in code[:12] else "(โค้ดสั้น ๆ)"
+            line = re.sub(r"`([^`]+)`", _inline_code_repl, line)
+            line = re.sub(r"\S{%d,}" % _BARE_TOKEN_LIMIT, "(ข้อความยาว)", line)
+        else:
+            line = line.replace("`", "")
+        line = re.sub(r"\[.*?\]", "", line)
+        line = re.sub(r"^[—\-–•*]+\s*", "", line).strip().strip("|").strip()
         line = re.sub(r"\*{1,2}(.*?)\*{1,2}", r"\1", line)
         if line:
             lines.append(line)

@@ -45,7 +45,7 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 |---|---|---|
 | Local Translator | 1.11.11 | `LocalAI\translation` |
 | Lungpee AI Gateway | 1.6.1 | `LocalAI\gateway` |
-| Lungpee Agent | 1.6.2 | `LocalAI\lungpee-agent` |
+| Lungpee Agent | 1.6.3 | `LocalAI\lungpee-agent` |
 | Lek Dang (Yeekee) | 1.0.0 | `LocalAI\yk` |
 | Thai-Lao Dictionary | 1.0.0 | `LocalAI\Thai-Lao` |
 | Battery & System Dashboard | 1.5.0 | `LocalAI\battery_info` |

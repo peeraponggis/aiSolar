@@ -29,6 +29,9 @@ _DEFAULTS = {
     "rate": "ปกติ",
     "model": "",
     "online_model": "",  # "<ผู้ให้บริการ>::<โมเดล>" จากศูนย์ผู้ให้บริการ — ว่าง = ใช้โมเดลในเครื่อง
+    "oc_mode": False,  # โหมด OC เต็มรูปแบบ: งานส่ง OC เบื้องหลังวางแผน -> กดอนุมัติ -> รันจริง (เปิดจากเมนูถาด)
+    "mic_device": "",  # ชื่อไมค์ที่เลือกในหน้าตั้งค่า (ว่าง = ไมค์เริ่มต้นของ Windows) — เก็บชื่อไม่ใช่เลขลำดับ เพราะเลขเปลี่ยนเวลาเสียบ/ถอดอุปกรณ์
+    "tts_summarize": True,  # พูดสรุปโค้ด/ลิงก์ยาวแทนการอ่านออกเสียง (ปิด = อ่านตามข้อความ)
     "notes": "",  # ข้อมูลที่ผู้ใช้ขอให้จำ ("จำไว้ว่า...")
 }
 
@@ -48,7 +51,7 @@ def load() -> dict:
 
 def save(st: dict):
     """บันทึกเฉพาะ fields ที่ต้องการ persist"""
-    to_save = {k: st[k] for k in ("voice", "rate", "model", "online_model", "notes") if k in st}
+    to_save = {k: st[k] for k in ("voice", "rate", "model", "online_model", "oc_mode", "mic_device", "tts_summarize", "notes") if k in st}
     try:
         os.makedirs(_SETTINGS_DIR, exist_ok=True)
         with open(_SETTINGS_FILE, "w", encoding="utf-8") as f:
