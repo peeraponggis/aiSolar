@@ -341,3 +341,49 @@ export const BRIDGE_CAPABILITIES_MD = [
 	'- หาไฟล์ · ค้นข้อความ · อ่านไฟล์ใน workspace · แก้/สร้างไฟล์ (ขออนุญาตก่อนทุกครั้ง · ย้อนได้ด้วย Ctrl+Z · ไม่แตะไฟล์รหัสลับ)',
 	'- รันคำสั่งในเทอร์มินัล (ขออนุญาตก่อนทุกครั้ง)',
 ].join('\n');
+
+/* ------------------------------------------------------------------ piBot commands (v0.0.18 · ลุงพี 10 Dec 2026) */
+/** What to do in the ASC Studio window through piBot: ASC Studio's own command parser does the work, so it needs no AI model or credit. */
+export interface PibotCommand {
+	kind: 'say' | 'apply' | 'dismiss' | 'press';
+	text: string;
+	/** ลุงพี named ASC Studio / piBot, or it is a card/button reply — wins over the older check/fix job parser. */
+	explicit: boolean;
+}
+
+const PIBOT_APPLY = /^(?:ทำเลย|ทำตามนั้น|ทำตามข้อเสนอ|ยืนยัน(?:การ์ด)?|กด\s*apply|apply|ใช้ข้อเสนอ)\s*(?:ครับ|ค่ะ|นะ)?$/i;
+const PIBOT_DISMISS = /^(?:ไม่ใช้|ไม่เอา(?:ข้อเสนอ)?|ยกเลิกข้อเสนอ|ปิดการ์ด|dismiss)\s*(?:ครับ|ค่ะ|นะ)?$/i;
+const PIBOT_PRESS = /^กด(?:ปุ่ม)?\s*["“]?(.+?)["”]?\s*(?:ครับ|ค่ะ|นะ)?$/i;
+/** Explicit target: "ใน ascs …", "asc studio: …", "piBot …", "สั่ง ascs …". */
+const PIBOT_EXPLICIT = /^(?:(?:ให้\s*)?(?:สั่ง\s*)?(?:pibot|ascs|asc\s*studio)\s*[:：,]?\s*|ใน\s*(?:ascs|asc\s*studio|โปรแกรม\s*asc)\s*)(.+)$/i;
+const PIBOT_EXPLICIT_TAIL = /^(.+?)\s*(?:ใน|ที่|บน)\s*(?:ascs|asc\s*studio|โปรแกรม\s*asc)\s*$/i;
+/** Program actions piBot understands (menu actions · fill dialog fields), used only while the ASC Studio agent window is open. */
+const PIBOT_VERB = /^(?:ส่งออก|ใส่|กรอก|ตั้งค่า|ตั้ง|เปิดหน้าต่าง|เปิดเมนู|วาง|จัดวาง|เพิ่ม|ลบ|ย้าย|หมุน|สร้าง|คำนวณ|ออกแบบ|เดินสาย|ตรวจแบบ|สรุป\s*bom|เปิดรายงาน|แบบก่อสร้าง|บันทึก|ย้อน|ทำซ้ำ|ดูบนผัง|มุมมอง|ซูม|เลือก|เปลี่ยน|ค่าไฟ|ใช้ไฟ|มิเตอร์|ต้นทุน|ราคา)/i;
+/** Coding requests stay with the model (code chat), even while the agent window is open. */
+const CODE_WORDS = /(ไฟล์|โค้ด|code|function|ฟังก์ชัน|class|test|\.(?:ts|js|py|json|md|css|html)\b|#file|บรรทัด|bug|error\s*ใน)/i;
+
+export function parsePibotCommand(prompt: string, agentWindowOpen: boolean): PibotCommand | undefined {
+	const text = prompt.trim().replace(/\s+/g, ' ');
+	if (!text) {
+		return undefined;
+	}
+	if (agentWindowOpen && PIBOT_APPLY.test(text)) {return { kind: 'apply', text: '', explicit: true };}
+	if (agentWindowOpen && PIBOT_DISMISS.test(text)) {return { kind: 'dismiss', text: '', explicit: true };}
+	const press = PIBOT_PRESS.exec(text);
+	if (press && agentWindowOpen && press[1].length <= 30 && !CODE_WORDS.test(text)) {return { kind: 'press', text: press[1].trim(), explicit: true };}
+	const explicit = PIBOT_EXPLICIT.exec(text) ?? PIBOT_EXPLICIT_TAIL.exec(text);
+	if (explicit && explicit[1].trim()) {
+		return { kind: 'say', text: explicit[1].trim(), explicit: true };
+	}
+	if (agentWindowOpen && PIBOT_VERB.test(text) && !CODE_WORDS.test(text) && !HOW_TO_QUESTION.test(text)) {
+		return { kind: 'say', text, explicit: false };
+	}
+	return undefined;
+}
+
+/** ascs_agent.py arguments for one piBot command. */
+export function pibotAgentArgs(cmd: PibotCommand): string[] {
+	if (cmd.kind === 'say') {return ['say', '--text', cmd.text];}
+	if (cmd.kind === 'press') {return ['press', '--text', cmd.text];}
+	return [cmd.kind];
+}

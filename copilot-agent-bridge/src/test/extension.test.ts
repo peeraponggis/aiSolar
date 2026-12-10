@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'node:fs';
 import * as vscode from 'vscode';
-import { ascsAgentArgs, bestShortcutMatch, isCapabilityQuestion, buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, parseAscsIntent, parseOpenIntent, type ShortcutEntry } from '../agentBridge';
+import { ascsAgentArgs, bestShortcutMatch, isCapabilityQuestion, buildAgentPrompt, DEFAULT_FALLBACKS, fallbackCandidates, parseAgentRequests, parseAscsIntent, parseOpenIntent, parsePibotCommand, pibotAgentArgs, type ShortcutEntry } from '../agentBridge';
 import { confident, isProgramQuestion, kbContextMessage, kbDirectAnswer, KbIndex, kbMissLabel, kbMissMessage, kbNotFound, sourceLabel, type KbChunk } from '../kb';
 import { isSecretPath, planEdit, wantsEditorContext } from '../workspaceTools';
 
@@ -240,5 +240,33 @@ suite('code chat tools (v0.0.17)', () => {
 		assert.ok(wantsEditorContext('อธิบายโค้ดนี้'));
 		assert.ok(wantsEditorContext('แก้บั๊กใน app.ts'));
 		assert.ok(!wantsEditorContext('ภาษีที่ดินคิดยังไง'));
+	});
+});
+
+suite('piBot commands in the ASC Studio window (v0.0.18)', () => {
+	test('explicit "ใน ascs …" goes to piBot even without the agent window', () => {
+		const c = parsePibotCommand('ใน ascs ส่งออกทั้งหมด', false);
+		assert.deepStrictEqual(c, { kind: 'say', text: 'ส่งออกทั้งหมด', explicit: true });
+		assert.deepStrictEqual(pibotAgentArgs(c!), ['say', '--text', 'ส่งออกทั้งหมด']);
+		assert.strictEqual(parsePibotCommand('ใส่ ระยะร่น = 2 ในข้อมูลโครงการ ใน asc studio', false)?.text, 'ใส่ ระยะร่น = 2 ในข้อมูลโครงการ');
+		assert.strictEqual(parsePibotCommand('ascs: เปิดหน้าต่างการเงิน', false)?.text, 'เปิดหน้าต่างการเงิน');
+	});
+	test('program verbs go to piBot only while the agent window is open', () => {
+		assert.deepStrictEqual(parsePibotCommand('ส่งออก', true), { kind: 'say', text: 'ส่งออก', explicit: false });
+		assert.strictEqual(parsePibotCommand('ส่งออก', false), undefined);
+		assert.strictEqual(parsePibotCommand('ค่าไฟเดือนละ 3000 บาท', true)?.kind, 'say');
+	});
+	test('questions and code requests stay with the model', () => {
+		assert.strictEqual(parsePibotCommand('ส่งออกยังไง', true), undefined);
+		assert.strictEqual(parsePibotCommand('เพิ่มฟังก์ชันใน extension.ts', true), undefined);
+		assert.strictEqual(parsePibotCommand('ตอนนี้ สร้างยัง', true), undefined);
+	});
+	test('card and dialog replies', () => {
+		assert.deepStrictEqual(parsePibotCommand('ทำเลย', true), { kind: 'apply', text: '', explicit: true });
+		assert.deepStrictEqual(parsePibotCommand('ไม่ใช้', true), { kind: 'dismiss', text: '', explicit: true });
+		assert.strictEqual(parsePibotCommand('ทำเลย', false), undefined);
+		const p = parsePibotCommand('กด ตกลง', true);
+		assert.deepStrictEqual(p, { kind: 'press', text: 'ตกลง', explicit: true });
+		assert.deepStrictEqual(pibotAgentArgs(p!), ['press', '--text', 'ตกลง']);
 	});
 });

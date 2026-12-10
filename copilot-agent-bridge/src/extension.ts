@@ -1,4 +1,5 @@
 import * as cp from 'node:child_process';
+import * as http from 'node:http';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -15,6 +16,9 @@ import {
 	BRIDGE_CAPABILITIES_MD,
 	isCapabilityQuestion,
 	parseAscsIntent,
+	parsePibotCommand,
+	pibotAgentArgs,
+	type PibotCommand,
 	type AgentRequest,
 	type AscsIntent,
 	type FallbackModel,
@@ -255,6 +259,9 @@ async function runModelWithTools(
 // per-candidate timeout turns into minutes of silent waiting that look exactly like a hang.
 const MODEL_LOOKUP_TIMEOUT_MS = 5000;
 const MODEL_RESPONSE_TIMEOUT_MS = 20000;
+/** After Copilot answers "monthly credit limit", go straight to the free models for this long (v0.0.18). */
+const COPILOT_QUOTA_SKIP_MS = 6 * 60 * 60 * 1000;
+let copilotQuotaUntil = 0;
 
 function withTimeout<T>(promise: PromiseLike<T>, ms: number, message: string): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
@@ -337,6 +344,10 @@ async function tryCandidatesInOrder(
 			const code = error instanceof vscode.LanguageModelError ? error.code : error instanceof Error ? error.name : 'UnknownError';
 			const message = error instanceof Error ? error.message : '';
 			attempts.push(`${candidate.vendor}/${candidate.modelId}: ${code}${message ? ` — ${message}` : ''}`);
+			// Copilot out of monthly credit (v0.0.18): skip it for a while instead of paying its round trip on every message.
+			if (candidate.vendor === 'copilot' && /quota|credit limit/i.test(`${code} ${message}`)) {
+				copilotQuotaUntil = Date.now() + COPILOT_QUOTA_SKIP_MS;
+			}
 		}
 	}
 	return { attempts };
@@ -396,7 +407,8 @@ function chatHistoryMessages(context: vscode.ChatContext): vscode.LanguageModelC
 // (each legitimately taking up to MODEL_RESPONSE_TIMEOUT_MS) could still add up to minutes of
 // silent "Thinking" with nothing on screen — this bounds the worst case and the `onAttempt`
 // progress callback keeps the user informed of what is happening in the meantime.
-const CHAT_HANDLER_DEADLINE_MS = 45000;
+// 90 s (v0.0.18, was 45 s): a slow or empty free model used to eat the whole budget before the next one was tried.
+const CHAT_HANDLER_DEADLINE_MS = 90000;
 const MAX_DISCOVERED_CANDIDATES = 6;
 
 /* ------------------------------------------------------------------ ASC Studio jobs (v0.0.14) */
@@ -560,6 +572,59 @@ async function handleAscsIntent(intent: AscsIntent, prompt: string, stream: vsco
 	return run.ok ? {} : { errorDetails: { message: run.error ?? 'ascs_agent failed' } };
 }
 
+/* ------------------------------------------------------------------ piBot in the ASC Studio window (v0.0.18) */
+const AGENT_CDP_PORT = 9339;
+
+/** Is the ASC Studio window that the assistant can drive (Edge debug port 9339) open right now? */
+function agentWindowOpen(): Promise<boolean> {
+	return new Promise((resolve) => {
+		const req = http.get({ host: '127.0.0.1', port: AGENT_CDP_PORT, path: '/json/version', timeout: 800 }, (res) => { res.resume(); resolve(res.statusCode === 200); });
+		req.on('timeout', () => { req.destroy(); resolve(false); });
+		req.on('error', () => resolve(false));
+	});
+}
+
+function renderPibotResult(cmd: PibotCommand, run: AscsRun): string {
+	if (!run.ok) {
+		return `**สั่งงาน ASC Studio ไม่สำเร็จ**\n\n${run.error ?? 'ไม่ทราบสาเหตุ'}`;
+	}
+	const r = (run.result?.say ?? run.result?.card ?? run.result?.press ?? {}) as Record<string, any>;
+	const out: string[] = [];
+	if (cmd.kind === 'say') {out.push(`ส่งเข้า **piBot** ในหน้าต่าง ASC Studio แล้ว: \`${cmd.text}\``);}
+	if (cmd.kind === 'apply') {out.push('กด **Apply** บนการ์ดข้อเสนอล่าสุดแล้ว');}
+	if (cmd.kind === 'dismiss') {out.push('กด **ไม่ใช้** บนการ์ดข้อเสนอล่าสุดแล้ว');}
+	if (cmd.kind === 'press') {out.push(`กดปุ่ม **${r.button}** ในหน้าต่าง "${r.dialog}" แล้ว`);}
+	const replies = (r.replies ?? []) as string[];
+	if (replies.length) {
+		out.push('', '**piBot ตอบ:**', ...replies.map((t) => '> ' + t.replace(/\n+/g, ' · ')));
+	}
+	if (r.pending) {
+		out.push('', '⏸ **มีการ์ดข้อเสนอรอยืนยัน** (ยังไม่ได้เปลี่ยนงาน) — ตอบ `@bridge ทำเลย` เพื่อกด Apply · `@bridge ไม่ใช้` เพื่อทิ้ง · หรือกดเองในหน้าต่าง ASC Studio');
+	}
+	const dlg = (r.dialog && typeof r.dialog === 'object' ? r.dialog : r.after) as { title?: string; buttons?: string[] } | null | undefined;
+	if (dlg && dlg.title) {
+		out.push('', `🪟 **หน้าต่าง "${dlg.title}" เปิดรออยู่** — ปุ่ม: ${(dlg.buttons ?? []).map((b) => `\`${b}\``).join(' · ')}`, 'ตอบ `@bridge กด <ชื่อปุ่ม>` หรือกดเองในหน้าต่าง ASC Studio');
+	}
+	if (r.screenshot) {out.push('', `ภาพหน้าจอ: ${fileLink(String(r.screenshot))}`);}
+	return out.join('\n');
+}
+
+async function handlePibotCommand(cmd: PibotCommand, prompt: string, stream: vscode.ChatResponseStream, token: vscode.CancellationToken): Promise<vscode.ChatResult> {
+	const agent = await findAscsAgent();
+	if (!agent) {
+		const message = `ไม่พบ ascs_agent.py (ค้นที่ <ไดรฟ์>:\\${ASCS_AGENT_REL}) — ตั้งค่า copilotAgentBridge.ascsAgentScript`;
+		stream.markdown(message);
+		await logBridge({ kind: 'pibot', prompt, ok: false, error: message });
+		return { errorDetails: { message } };
+	}
+	stream.progress(cmd.kind === 'say' ? 'กำลังส่งคำสั่งเข้า piBot ในหน้าต่าง ASC Studio (ไม่ใช้โควตา AI)…' : 'กำลังกดปุ่มในหน้าต่าง ASC Studio…');
+	const run = await runAscsAgent(agent, pibotAgentArgs(cmd), (line) => stream.progress(line.replace(/^[·\s]+/, '')), token);
+	stream.markdown(renderPibotResult(cmd, run));
+	const r = (run.result?.say ?? run.result?.card ?? run.result?.press ?? {}) as Record<string, any>;
+	await logBridge({ kind: 'pibot', prompt, cmd: cmd.kind, text: cmd.text, ok: run.ok, error: run.error, pending: r.pending, replies: (r.replies ?? []).map((t: string) => t.slice(0, 160)) });
+	return run.ok ? {} : { errorDetails: { message: run.error ?? 'ascs_agent failed' } };
+}
+
 /* ------------------------------------------------------------------ ASC Studio knowledge base (v0.0.16) */
 const KB_REL = path.join('LocalAI', 'aiSolar', 'design-auto', 'public', 'kb', 'kb.json');
 let kbCache: { file: string; mtimeMs: number; index: KbIndex } | undefined;
@@ -582,6 +647,26 @@ async function loadKb(): Promise<KbIndex | undefined> {
 	return undefined;
 }
 
+/** Every model failed: say so in Thai, say what still works without AI, then the raw attempts (v0.0.18). */
+function noModelMessage(attempts: readonly string[]): string {
+	const quota = attempts.some((a) => /quota|credit limit|หมดโควตา/i.test(a));
+	return [
+		'**ตอนนี้ไม่มีโมเดล AI ที่ตอบได้**' + (quota ? ' — Copilot หมดโควตารายเดือน และโมเดลฟรีสำรองตอบไม่ทัน/เชื่อมต่อไม่ได้' : ''),
+		'',
+		'ยังใช้ได้โดยไม่ต้องมี AI:',
+		'- สั่งงาน ASC Studio ผ่าน piBot: `@bridge ใน ascs ส่งออกทั้งหมด` · `@bridge ใน ascs ใส่ ระยะร่น = 2 ในข้อมูลโครงการ` (เปิดหน้าต่าง "ASC Studio (ผู้ช่วยคุมได้)" อยู่ = พิมพ์คำสั่งได้เลย)',
+		'- ตรวจ/เติมข้อมูล/แบบก่อสร้าง: `@bridge ตรวจแบบ` · `@bridge เปิดงาน <ชื่อ> ตรวจแล้วแก้`',
+		'- เปิดโปรแกรม: `@bridge เปิด <ชื่อโปรแกรม>`',
+		'',
+		'ลองถามใหม่อีกครั้งได้ (โมเดลฟรีบางครั้งช้าชั่วคราว)',
+		'',
+		'<details><summary>รายละเอียดที่ลอง</summary>',
+		'',
+		...attempts.map((attempt) => `- ${attempt}`),
+		'</details>',
+	].join('\n');
+}
+
 function createBridgeChatHandler(): vscode.ChatRequestHandler {
 	return async (request, context, stream, token) => {
 		// "Open X" is handled directly, without any model: free fallback models often refuse to call
@@ -594,9 +679,17 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			await logBridge({ kind: 'help', prompt: request.prompt, ok: true });
 			return {};
 		}
+		// piBot in the ASC Studio window (v0.0.18 · ลุงพี 10 Dec 2026): every menu and dialog field, no AI model or credit needed.
+		const pibot = parsePibotCommand(request.prompt, await agentWindowOpen());
+		if (pibot?.explicit) {
+			return handlePibotCommand(pibot, request.prompt, stream, token);
+		}
 		const ascsIntent = parseAscsIntent(request.prompt);
 		if (ascsIntent) {
 			return handleAscsIntent(ascsIntent, request.prompt, stream, token);
+		}
+		if (pibot) {
+			return handlePibotCommand(pibot, request.prompt, stream, token);
 		}
 		const openIntent = parseOpenIntent(request.prompt);
 		if (openIntent) {
@@ -678,7 +771,12 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 		// step if the primary model AND the fixed free-model defaults both failed.
 		const tried = new Set<string>();
 		const attempts: string[] = [];
-		const cheapStages: FallbackModel[][] = [primary ? [primary] : [], [...DEFAULT_FALLBACKS]];
+		const quotaSkip = primary?.vendor === 'copilot' && Date.now() < copilotQuotaUntil;
+		if (quotaSkip) {
+			attempts.push('copilot: ข้าม — Copilot หมดโควตารายเดือน (ใช้โมเดลฟรีแทน)');
+			stream.progress('Copilot หมดโควตา — ใช้โมเดลฟรีแทน…');
+		}
+		const cheapStages: FallbackModel[][] = [primary && !quotaSkip ? [primary] : [], [...DEFAULT_FALLBACKS]];
 		for (const stage of cheapStages) {
 			if (token.isCancellationRequested || Date.now() > deadline) {
 				break;
@@ -720,8 +818,8 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 
 		await logBridge({ kind: 'model', prompt: request.prompt, ok: false, attempts, kb: kbHits.map((h) => h.chunk.id) });
 		if (kbMiss) {
-			stream.markdown(`*(ไม่มีโมเดล AI ที่ใช้ได้ตอนนี้ จึงตอบต่อไม่ได้ — ลองใหม่อีกครั้ง หรือเปิดโมเดลในเครื่อง)*\n\n${attempts.map((attempt) => `- ${attempt}`).join('\n')}`);
-			return { errorDetails: { message: 'All candidate models failed.' } };
+			stream.markdown(noModelMessage(attempts));
+			return { errorDetails: { message: 'ไม่มีโมเดล AI ที่ตอบได้ตอนนี้ — ดูรายละเอียดด้านบน' } };
 		}
 		if (kbHits.length) {
 			// No model left, but the KB has the answer: show it as the program's no-AI mode does.
@@ -729,8 +827,8 @@ function createBridgeChatHandler(): vscode.ChatRequestHandler {
 			stream.markdown(`${kbFooter('[1]')}\n*(ไม่มีโมเดล AI ที่ใช้ได้ตอนนี้ จึงแสดงคำตอบจากคลังความรู้โดยตรง)*`);
 			return {};
 		}
-		stream.markdown(`ลองทุกโมเดลที่มีแล้วไม่สำเร็จเลย:\n${attempts.map((attempt) => `- ${attempt}`).join('\n')}`);
-		return { errorDetails: { message: 'All candidate models failed.' } };
+		stream.markdown(noModelMessage(attempts));
+		return { errorDetails: { message: 'ไม่มีโมเดล AI ที่ตอบได้ตอนนี้ — ดูรายละเอียดด้านบน' } };
 	};
 }
 

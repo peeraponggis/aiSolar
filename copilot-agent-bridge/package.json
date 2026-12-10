@@ -3,7 +3,7 @@
   "publisher": "local",
   "displayName": "copilot-agent-bridge",
   "description": "AI chat and code chat for VS Code with automatic free/local model fallback, ASC Studio knowledge base and ASC Studio jobs.",
-  "version": "0.0.17",
+  "version": "0.0.18",
   "engines": {
     "vscode": "^1.139.0"
   },

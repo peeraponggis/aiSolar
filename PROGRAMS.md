@@ -34,7 +34,7 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 
 | โปรแกรม | เวอร์ชัน | โฟลเดอร์ | repo |
 |---|---|---|---|
-| Design Auto (Auto Solar Co-pilot Studio) | 0.264.1 | `LocalAI\aiSolar\design-auto` | peeraponggis/asc_auto |
+| Design Auto (Auto Solar Co-pilot Studio) | 0.264.2 | `LocalAI\aiSolar\design-auto` | peeraponggis/asc_auto |
 | ASC Architect (ASCA) | 0.42.0 | `LocalAI\pee_architec` | peeraponggis/pee_architec (ห้ามปนกับ aiSolar) |
 
 ## หมวด 3 · 🌐 โค้ดเปิดเผยได้ — public · `peeraponggis`
@@ -53,7 +53,7 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 | RemoteAIR (รีโมทแอร์ Android/iOS) | 1.0.0 | `LocalAI\remoterAIR` |
 | YT Shorts Automation (คลิปอัตโนมัติ 3 โหมด · คิว · ภาพ AI · การ์ดตัวเลข) | 2.3.0 | `LocalAI\yt` |
 | Free AI API Finder (ศูนย์รวม AI API ฟรี 87 ราย) | 1.1.0 | `LocalAI\free-ai-api` |
-| Copilot Agent Bridge (@bridge ใน VS Code · ต่อ AI ฟรีอัตโนมัติ · สั่งงาน ASC Studio · ตอบจากคลังความรู้) | 0.0.17 | `LocalAI\copilot-agent-bridge` |
+| Copilot Agent Bridge (@bridge ใน VS Code · ต่อ AI ฟรีอัตโนมัติ · สั่งงาน ASC Studio · ตอบจากคลังความรู้) | 0.0.18 | `LocalAI\copilot-agent-bridge` |
 
 **3.2 repo แยก**
 
