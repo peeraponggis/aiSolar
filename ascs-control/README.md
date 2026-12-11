@@ -5,7 +5,7 @@ MCP server ไม่มี dependency (Node 18+) ให้ผู้ช่วย 
 | เครื่องมือ | ทำอะไร |
 |---|---|
 | `ascs_kb_search` | ค้นคลังความรู้ ASC Studio ก่อนตอบเรื่องวิธีใช้ (ไม่เดา · ป้าย 📚 / 🌐) |
-| `ascs_command` | พิมพ์คำสั่งลง piBot ในหน้าต่าง "ASC Studio (ผู้ช่วยคุมได้)" — ทุกเมนู/กรอกค่า ไม่ใช้โควตา AI |
+| `ascs_command` | พิมพ์คำสั่งลง piBot ในหน้าต่าง ASCSAI — ทุกเมนู/กรอกค่า ไม่ใช้โควตา AI |
 | `ascs_card` | การ์ดข้อเสนอ: apply (ทำเลย) / dismiss (ไม่ใช้) — เฉพาะเมื่อผู้ใช้สั่ง |
 | `ascs_press` | กดปุ่มในหน้าต่างที่เปิดรอ เช่น ตกลง |
 | `ascs_projects` · `ascs_job` | รายการงาน · เปิดงาน → ตรวจ → เติมตามมาตรฐาน → แบบก่อสร้าง |
@@ -14,7 +14,7 @@ MCP server ไม่มี dependency (Node 18+) ให้ผู้ช่วย 
 ## ขั้นตอนเปิดใช้ (ครั้งแรก)
 1. คลิกขวา `install-antigravity.ps1` → Run with PowerShell (หรือ `powershell -ExecutionPolicy Bypass -File F:\LocalAI\ascs-control\install-antigravity.ps1`)
 2. ใน Antigravity IDE: แผง Agent → `…` → **MCP Servers** → Refresh (หรือปิดเปิด Antigravity ใหม่) → เห็น `ascs` 7 tools
-3. ดับเบิลคลิกไอคอน **ASC Studio (ผู้ช่วยคุมได้)** บน Desktop (ไม่เปิด = ผู้ช่วยเปิดให้เอง)
+3. ดับเบิลคลิกไอคอน **ASCSAI** บน Desktop (ไม่เปิด = ผู้ช่วยเปิดให้เอง)
 
 ## ใช้งาน
 พิมพ์ในแชท Agent ของ Antigravity เช่น

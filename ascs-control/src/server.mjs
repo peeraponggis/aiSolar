@@ -1,6 +1,6 @@
 /**
  * ascs-control — MCP server ให้ผู้ช่วย AI ใน IDE อื่น (Antigravity IDE · Claude · Cursor ฯลฯ) สั่งงาน ASC Studio ได้แบบ @bridge ใน VS Code
- *   ลุงพีสั่ง 10 ธ.ค. 2569 · ไม่มี dependency · ใช้ ascs_agent.py ตัวเดียวกับ @bridge (คุมหน้าต่าง "ASC Studio (ผู้ช่วยคุมได้)" ผ่าน Edge พอร์ต 9339)
+ *   ลุงพีสั่ง 10 ธ.ค. 2569 · ไม่มี dependency · ใช้ ascs_agent.py ตัวเดียวกับ @bridge (คุมหน้าต่าง ASCSAI ผ่าน Edge พอร์ต 9339)
  *   คลังความรู้: design-auto/public/kb/kb.json + ตัวค้นของ @bridge (copilot-agent-bridge/out/kb.js) — เรื่องโปรแกรมต้องค้นคลังก่อน ไม่เดา
  */
 import { spawn } from 'node:child_process';
@@ -17,7 +17,11 @@ export const LOCALAI = path.resolve(HERE, '..', '..');
 const DESIGN_AUTO = path.join(LOCALAI, 'aiSolar', 'design-auto');
 const ASCS_INSTALLED = path.join(LOCALAI, 'aiSolar', 'ASC Studio');
 const VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'VERSION.json'), 'utf8')).version;
-const AGENT_TIMEOUT_MS = 5 * 60 * 1000;
+/** เดิม 5 นาที — ไคลเอนต์ GUI หมดเวลาก่อนจนโปรเซส agent ค้างซ้อน (11 ธ.ค. 2569) · ตั้งให้ตรงกับชั้นล่าง: say 45 วิ + สร้าง Session สูงสุด ~40 วิ เผื่อเหลือ 10 วิ */
+export const AGENT_TIMEOUT_MS = 90 * 1000;
+import { spawnSync } from 'node:child_process';
+/** single-flight: ห้าม spawn agent ซ้อนเด็ดขาด — คำสั่งที่ 2 ระหว่างรันตัวแรกตอบ busy ทันที (กัน ascs_agent.py ค้างซ้อน) */
+let agentBusy = false;
 
 export const SERVER_INFO = { name: 'ascs-control', version: VERSION };
 const PROTOCOL = '2025-03-26';
@@ -41,7 +45,7 @@ export const TOOLS = [
 	},
 	{
 		name: 'ascs_command',
-		description: 'ลงมือทำใน ASC Studio ทันทีเมื่อผู้ใช้สั่ง (ไม่ใช่คำถาม) — ทุกเมนู/กรอกค่าในหน้าต่าง โดยพิมพ์ข้อความลง piBot ในหน้าต่าง "ASC Studio (ผู้ช่วยคุมได้)" ที่ผู้ใช้เห็น (ไม่ใช้โมเดล AI — ตัวแปลงคำสั่งของ ASC Studio ทำเอง). '
+		description: 'ลงมือทำใน ASC Studio ทันทีเมื่อผู้ใช้สั่ง (ไม่ใช่คำถาม) — ทุกเมนู/กรอกค่าในหน้าต่าง โดยพิมพ์ข้อความลง piBot ในหน้าต่าง ASCSAI ที่ผู้ใช้เห็น (ไม่ใช้โมเดล AI — ตัวแปลงคำสั่งของ ASC Studio ทำเอง). '
 			+ 'ส่งคำสั่งภาษาไทยตามที่ผู้ใช้พิมพ์ เช่น "ส่งออกทั้งหมด" · "ใส่ ระยะร่น = 2 ในข้อมูลโครงการ" · "ค่าไฟเดือนละ 3000 บาท" · "ตรวจแบบ" · "สรุป BOM". '
 			+ 'ผล: replies (คำตอบ piBot) · pending=true = มีการ์ดข้อเสนอรอยืนยัน (ยังไม่เปลี่ยนงาน) ต้องถามผู้ใช้ก่อน · dialog = หน้าต่างที่เปิดรอ (ชื่อ + ปุ่ม) ต้องบอกผู้ใช้. ไม่มีหน้าต่างผู้ช่วย = เปิดให้เอง',
 		inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'คำสั่งถึง piBot (ภาษาไทย)' } }, required: ['text'], additionalProperties: false },
@@ -75,7 +79,7 @@ export const TOOLS = [
 
 const HELP = `# ASC Studio ผ่านผู้ช่วยใน IDE (ascs-control ${VERSION})
 
-เปิดไอคอน **ASC Studio (ผู้ช่วยคุมได้)** บน Desktop ไว้ (ไม่เปิด = ผู้ช่วยเปิดให้เอง) แล้วพิมพ์ในแชทของ IDE ได้เลย เช่น
+เปิดไอคอน **ASCSAI** บน Desktop ไว้ (ไม่เปิด = ผู้ช่วยเปิดให้เอง) แล้วพิมพ์ในแชทของ IDE ได้เลย เช่น
 - "ใน ASC Studio ส่งออกทั้งหมด" · "ใส่ ระยะร่น = 2 ในข้อมูลโครงการ ใน ASCS" · "ค่าไฟเดือนละ 3000 บาท ใน ASCS"
 - การ์ดรอยืนยัน → "ทำเลย" / "ไม่ใช้" · หน้าต่างเปิดรอ → "กด ตกลง"
 - "เปิดงาน บ้านพีรดา ตรวจแล้วแก้" · "แบบก่อสร้าง" · "ASC Studio มีงานอะไรบ้าง"
@@ -109,20 +113,35 @@ export function agentArgs(name, a = {}) {
 	}
 }
 
+/** ฆ่าทั้งต้นไม้โปรเซส (python + ลูกหลาน) บน Windows — child.kill() ฆ่าเฉพาะตัวแม่ เหลือหลานค้าง (สาเหตุโปรเซสค้างซ้อน 11 ธ.ค. 2569) */
+function killTree(child) {
+	try {
+		if (process.platform === 'win32' && child.pid) {
+			spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+		} else {
+			child.kill('SIGKILL');
+		}
+	} catch { /* ตายไปแล้วก็ไม่เป็นไร */ }
+}
+
 function runAgent(agent, args) {
+	if (agentBusy) {return Promise.resolve({ ok: false, busy: true, error: 'กำลังทำงานกับ ASC Studio อยู่อีกคำสั่งหนึ่ง — รอคำสั่งนั้นจบก่อน แล้วค่อยสั่งใหม่ · ห้ามสั่งซ้อน (โปรเซส agent จะค้างทับกัน)' });}
+	agentBusy = true;
 	return new Promise((resolve) => {
+		let settled = false;
+		const done = (v) => { if (!settled) { settled = true; agentBusy = false; resolve(v); } };
 		const child = spawn(agent.python, ['-I', agent.script, ...args], { cwd: path.dirname(agent.script), env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, windowsHide: true });
 		let out = '', err = '';
 		child.stdout.on('data', (c) => { out += c.toString('utf8'); });
 		child.stderr.on('data', (c) => { err += c.toString('utf8'); });
-		const timer = setTimeout(() => child.kill(), AGENT_TIMEOUT_MS);
-		child.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, error: e.message }); });
+		const timer = setTimeout(() => { killTree(child); done({ ok: false, timeout: true, error: `ascs_agent.py ไม่ตอบภายใน ${Math.round(AGENT_TIMEOUT_MS / 1000)} วิ — ฆ่าโปรเซสทั้งต้นไม้แล้ว · สั่งใหม่อีกครั้งได้เลย (อย่าสั่งซ้อน)` }); }, AGENT_TIMEOUT_MS);
+		child.on('error', (e) => { clearTimeout(timer); done({ ok: false, error: e.message }); });
 		child.on('close', () => {
 			clearTimeout(timer);
 			const line = out.split(/\r?\n/).reverse().find((l) => l.startsWith('@@RESULT '));
-			if (!line) {resolve({ ok: false, error: err.trim().split(/\r?\n/).slice(-6).join('\n') || 'ไม่มีผลลัพธ์จาก ascs_agent.py' }); return;}
-			try { const r = JSON.parse(line.slice(9)); resolve({ ...r, log: out.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('@@RESULT ')).slice(-20) }); }
-			catch (e) { resolve({ ok: false, error: `อ่านผลลัพธ์ไม่ได้: ${e.message}` }); }
+			if (!line) {done({ ok: false, error: err.trim().split(/\r?\n/).slice(-6).join('\n') || 'ไม่มีผลลัพธ์จาก ascs_agent.py' }); return;}
+			try { const r = JSON.parse(line.slice(9)); done({ ...r, log: out.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('@@RESULT ')).slice(-20) }); }
+			catch (e) { done({ ok: false, error: `อ่านผลลัพธ์ไม่ได้: ${e.message}` }); }
 		});
 	});
 }
@@ -173,7 +192,7 @@ export async function callTool(name, args = {}) {
 	if (!a) {return text({ ok: false, error: `ไม่รู้จักเครื่องมือ ${name}` });}
 	if ((name === 'ascs_command' || name === 'ascs_press') && !a[2]) {return text({ ok: false, error: 'ต้องมีข้อความ' });}
 	if ((name === 'ascs_card' || name === 'ascs_press') && !(await agentWindowOpen())) {
-		return text({ ok: false, error: 'หน้าต่าง "ASC Studio (ผู้ช่วยคุมได้)" ยังไม่เปิด จึงไม่มีการ์ด/หน้าต่างให้กด' });
+		return text({ ok: false, error: 'หน้าต่าง ASCSAI ยังไม่เปิด จึงไม่มีการ์ด/หน้าต่างให้กด' });
 	}
 	const agent = findAgent();
 	if (!agent) {return text({ ok: false, error: `ไม่พบ ascs_agent.py ที่ ${path.join(DESIGN_AUTO, 'scripts', 'ascs-agent')}` });}
