@@ -1,4 +1,4 @@
-# ทะเบียนโปรแกรมของลุงพี (ศูนย์กลาง · ทั้ง Laptop + Home server)
+﻿# ทะเบียนโปรแกรมของลุงพี (ศูนย์กลาง · ทั้ง Laptop + Home server)
 
 อัปเดต 1 พ.ย. 2569 · laptop ใช้ `F:\` · home server ใช้ `C:\` (โครงสร้างโฟลเดอร์เหมือนกัน)
 แบ่ง 4 หมวดตาม **"ใครเห็นได้"** — เช็กหมวดก่อนแก้หรือ push ทุกครั้ง
@@ -64,7 +64,7 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 | courseweb (เว็บคอร์สออนไลน์) | – | `LocalAI\courseweb` | peeraponggis/online |
 | webproinventive (เว็บ PROINVENTIVE + Pi Console) | 1.6.0 | home `C:\LocalAI\pi\webproinventive` · laptop โฟลเดอร์ Pi-web เดิม (ดู HANDOFF.md ข้อ 4) | peeraponggis/webproinventive · live peeraponggis.github.io/webproinventive (มีฉบับใน picode ด้วย) |
 | Team Chat (แชททีม Telegram Mini App + Supabase + Google Drive) | 0.1.2 | `LocalAI\teamchat` (git แยก · exclude จาก aiSolar) | lungpeepi-aisolar/team_chat (public · peeraponggis=Write) · live teamchat-eih.pages.dev · t.me/ProInventive_Chat_bot/chat · Supabase emlwnczeckucjycwjzmd |
-| Project Plan SPA (โปรแกรมบริหารโครงการ) | 1.7.2 | `LocalAI\project_plan_spa` · home clone `LocalAI\git\aisolar2` | peeraponggis/aisolar2 · live peeraponggis.github.io/aisolar2/plan/ · รายงาน Pi monitor (รหัส PLAN) |
+| Project Plan SPA (โปรแกรมบริหารโครงการ) | 1.7.4 | `LocalAI\project_plan_spa` · home clone `LocalAI\git\aisolar2` | peeraponggis/aisolar2 · live peeraponggis.github.io/aisolar2/plan/ · รายงาน Pi monitor (รหัส PLAN) |
 | Survey (Advanced GIS Civil & Orthophoto Workspace) | 4.21.0 | `LocalAI\survey` | peeraponggis/asc docs/survey · live aisolar.dev/survey/ (ตรวจสิทธิ์) · ลิงก์ aisolar2 เดิมพาไปหน้าใหม่ |
 
 **3.3 repo `ai` — โปรแกรมเล็ก เฉพาะโค้ด** → `LocalAI\git\ai\<ชื่อโปรแกรม>\` · peeraponggis/ai
@@ -110,3 +110,4 @@ envi_pi · peechat · solar-relay · 3DPVs · deepseek · fs · present · carpo
 - laptop: `tools\git-autopull.ps1` pull อัตโนมัติตอน login (Design Auto + solar-project-complete) · home server ยังไม่มี auto-pull
 - **Git Sync 1.1.0** (`tools\git-sync\` · ไอคอน Desktop "Git Sync" เปิดหน้าต่าง ① ดูแผน → ② ดำเนินการ) — pull / push ทุก repo ใน `repos.txt` พร้อมกันในคลิกเดียว · push ถามทีละ repo + ตรวจคีย์/ไฟล์ใหญ่ก่อน commit · ไม่ใช้ --force
 - ไม่พบบัญชีบน GitLab / Bitbucket / Codeberg
+
