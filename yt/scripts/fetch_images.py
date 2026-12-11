@@ -206,11 +206,14 @@ def _search_scene(query: str, orientation: str) -> tuple[list[dict], list[dict]]
 async def fetch_scene_media(project_id: str, scenes: list[dict], topic: str,
                             orientation: str = "portrait", source: str = "pexels",
                             ai_engine: str = "flux", durations: list[float] | None = None,
-                            log=None, graphics: bool = False) -> list[dict]:
+                            log=None, graphics: bool = False,
+                            char_images: dict[str, str] | None = None) -> list[dict]:
     """One media file per scene, chosen from that scene's own visual query.
     source: "pexels" (video, else photo), "ai" (AI image for every scene) or
     "mixed" (Pexels video, else AI image). Never reuses a Pexels item.
     graphics: scenes carrying a checked "stat" become animated stat cards first.
+    char_images (โหมด ข/ค): {character_id: ภาพประจำตัว} — ฉากที่มี character ใช้ภาพนั้นตรง ๆ
+    (หน้าตา/ชุดคงที่ข้ามฉาก) ไม่ดึง Pexels/AI ใหม่ทับ
     Writes media/scenes.json and returns one record per scene."""
     import shutil
     from scripts.ai_images import generate_images, is_available as ai_available
@@ -219,10 +222,22 @@ async def fetch_scene_media(project_id: str, scenes: list[dict], topic: str,
     media_dir = os.path.join("projects", project_id, "media")
     os.makedirs(media_dir, exist_ok=True)
     records = [{"index": i, "text": s["text"], "query": s.get("visual") or topic,
-                "file": None, "source": None, "fallback": False, "stat": s.get("stat")}
+                "file": None, "source": None, "fallback": False, "stat": s.get("stat"),
+                "kind": s.get("kind"), "character": s.get("character")}
                for i, s in enumerate(scenes)]
     used: set = set()
     use_pexels = source in ("pexels", "mixed") and bool(_get_pexels_key())
+
+    # โหมด ข/ค: ฉากที่มีตัวละครประจำเรื่องใช้ภาพประจำตัวตรง ๆ (หน้าตา/ชุดคงที่) ไม่ต้องสร้าง/ดึงใหม่
+    if char_images:
+        import shutil as _sh
+        for r in records:
+            cid = r.get("character")
+            if cid and cid in char_images and os.path.exists(char_images[cid]):
+                dst = os.path.join(media_dir, f"{r['index']:02d}_img{os.path.splitext(char_images[cid])[1] or '.png'}")
+                if os.path.abspath(char_images[cid]) != os.path.abspath(dst):
+                    _sh.copy2(char_images[cid], dst)
+                r["file"], r["source"] = dst, "character"
 
     card_scenes = [r for r in records if graphics and r["stat"]]
     if card_scenes:

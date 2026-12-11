@@ -10,6 +10,9 @@ let selectedTone = "cheerful";
 let selectedAspectRatios = ["9:16"];
 let selectedDuration = "short";
 let selectedCloneEngine = "openvoice";
+let selectedKind = "narrate";
+let selectedCharacters = [];
+let allCharacters = [];
 let bgmFilename = "";
 let consoleExpanded = false;
 let logLastTimestamp = 0;
@@ -221,6 +224,10 @@ const DURATION_THRESHOLDS = {
   short:  { warn: 50, over: 60 },
   medium: { warn: 120, over: 180 },
   long:   { warn: 180, over: 300 },
+  ep10:   { warn: 500, over: 700 },
+  ep15:   { warn: 750, over: 1050 },
+  ep30:   { warn: 1500, over: 2100 },
+  ep60:   { warn: 3000, over: 4200 },
 };
 
 function selectDuration(preset) {
@@ -250,6 +257,80 @@ function selectMode(mode) {
     voiceBRow.classList.add("hidden");
     scriptInput.placeholder = "ใส่สคริปต์ที่ต้องการ (ไม่บังคับ)";
   }
+}
+
+// ── รูปแบบภาพ ก/ข/ค + ตัวละครประจำเรื่อง ──
+function selectKind(kind) {
+  selectedKind = kind;
+  document.querySelectorAll("[data-kind]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.kind === kind);
+  });
+  const row = document.getElementById("characterRow");
+  if (row) row.classList.toggle("hidden", kind === "narrate");
+  if (kind !== "narrate") loadCharacters();
+}
+
+async function loadCharacters() {
+  try {
+    const r = await fetch("/api/characters");
+    allCharacters = await r.json();
+  } catch (e) { allCharacters = []; }
+  renderCharacterList();
+}
+
+function renderCharacterList() {
+  const box = document.getElementById("characterList");
+  if (!box) return;
+  if (!allCharacters.length) {
+    box.innerHTML = '<span class="muted">ยังไม่มีตัวละคร — เพิ่มตัวแรกด้านล่าง</span>';
+    return;
+  }
+  box.innerHTML = allCharacters.map((c) => {
+    const on = selectedCharacters.includes(c.id);
+    return `<label class="char-item"><input type="checkbox" ${on ? "checked" : ""} onchange="toggleCharacter('${c.id}', this.checked)"> ${escapeHtml(c.name)} <span class="muted">${escapeHtml(c.look_prompt || "").slice(0, 60)}</span> <button type="button" class="mini-btn danger" onclick="deleteCharacter('${c.id}')">ลบ</button></label>`;
+  }).join("");
+}
+
+function toggleCharacter(id, on) {
+  selectedCharacters = on ? [...new Set([...selectedCharacters, id])]
+    : selectedCharacters.filter((x) => x !== id);
+}
+
+function toggleCharacterForm() {
+  document.getElementById("characterForm")?.classList.toggle("hidden");
+}
+
+async function saveCharacter() {
+  const name = document.getElementById("charName").value.trim();
+  const look = document.getElementById("charLook").value.trim();
+  if (!name || !look) { alert("ใส่ชื่อและคำอธิบายรูปร่างหน้าตาชุดก่อนครับ"); return; }
+  const body = {
+    name, look_prompt: look,
+    persona: document.getElementById("charPersona").value.trim(),
+    voice: document.getElementById("charVoice").value,
+  };
+  const r = await fetch("/api/characters", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) { alert("บันทึกไม่สำเร็จ: " + (await r.text()).slice(0, 200)); return; }
+  const created = await r.json();
+  selectedCharacters.push(created.id);
+  document.getElementById("charName").value = "";
+  document.getElementById("charLook").value = "";
+  document.getElementById("charPersona").value = "";
+  await loadCharacters();
+}
+
+async function deleteCharacter(id) {
+  if (!confirm("ลบตัวละครนี้ออกจากทะเบียน? คลิปเก่าที่ใช้จะไม่ถูกแก้")) return;
+  await fetch("/api/characters/" + id, { method: "DELETE" });
+  selectedCharacters = selectedCharacters.filter((x) => x !== id);
+  await loadCharacters();
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
 function selectVoiceB(voice) {
@@ -860,7 +941,7 @@ async function confirmTrim() {
 // ── Script normalisation (pure Thai, readings, numbers, scene paragraphs) ──
 
 let _scriptBeforeNormalize = null;
-const SCENES_PER_PRESET = { short: 4, medium: 8, long: 12 };
+const SCENES_PER_PRESET = { short: 4, medium: 8, long: 12, ep10: 40, ep15: 60, ep30: 120, ep60: 240 };
 
 async function normalizeScript() {
   const input = document.getElementById("customScriptInput");
@@ -1117,6 +1198,8 @@ function _generateSettings(topic) {
     media_source: selectedMediaSource,
     ai_engine: selectedAiEngine,
     graphics: selectedGraphics,
+    characters: selectedKind === "narrate" ? "" : JSON.stringify(selectedCharacters),
+    default_kind: selectedKind,
   });
   if (selectedMedia.length) {
     params.set("media_files", selectedMedia.map((m) => m.filename).join(","));
@@ -2545,7 +2628,15 @@ const HELP_TEXTS = {
   },
   duration: {
     title: "ความยาวคลิป",
-    body: "เลือกความยาวของวิดีโอที่จะสร้าง\n\n<b>Shorts (45-60 วินาที)</b> — สำหรับ YouTube Shorts / TikTok / Reels\nใช้สื่อ 4 คลิป, สคริปต์ 5 ส่วน\n\n<b>ปานกลาง (2-3 นาที)</b> — เนื้อหาละเอียดขึ้น\nใช้สื่อ 8 คลิป, สคริปต์ 8 ส่วน\n\n<b>ยาว (3-5 นาที)</b> — เนื้อหาเชิงลึก\nใช้สื่อ 12 คลิป, สคริปต์ 11 ส่วน\n\nตัวนับสคริปต์จะปรับ threshold ตามความยาวที่เลือก"
+    body: "เลือกความยาวของวิดีโอที่จะสร้าง\n\n<b>Shorts (45-60 วินาที)</b> — สำหรับ YouTube Shorts / TikTok / Reels\nใช้สื่อ 4 คลิป, สคริปต์ 5 ส่วน\n\n<b>ปานกลาง (2-3 นาที)</b> — เนื้อหาละเอียดขึ้น\nใช้สื่อ 8 คลิป, สคริปต์ 8 ส่วน\n\n<b>ยาว (3-5 นาที)</b> — เนื้อหาเชิงลึก\nใช้สื่อ 12 คลิป, สคริปต์ 11 ส่วน\n\n<b>ตอนยาว 10/15/30/60 นาที</b> — เล่าเรื่องยาวแบบภาพประกอบสลับฉาก (แนวช่อง CurioX)\nเสียงและภาพใช้ระบบเดิม เพียงแต่สคริปต์/ฉากยาวขึ้น ใช้เวลาเรนเดอร์นาน\n\nตัวนับสคริปต์จะปรับ threshold ตามความยาวที่เลือก"
+  },
+  kind: {
+    title: "รูปแบบภาพต่อฉาก",
+    body: "<b>ก. เล่าเรื่อง (narrate)</b> — ภาพสต็อก/ภาพ AI ตามฉาก + เสียงบรรยาย (แบบเดิมของ YT ทุกอย่าง)\n\n<b>ข. ตัวละครนิ่ง (still)</b> — ฉากที่มีตัวละครประจำเรื่องใช้ภาพตัวละครคงที่ (หน้าตา/ชุดเดียวกันทุกฉาก) แทนภาพสต็อก\n\n<b>ค. ตัวละครพูด (talk)</b> — เหมือน ข. แต่ภาพตัวละครขยับปากตามจังหวะเสียงจริงของฉากนั้น (ปากเปิด/ปิดตามพลังงานเสียง ไม่ใช่ lip-sync รายพยัญชนะ)\n\nเลือกเป็นค่าเริ่มต้นของทั้งเรื่องได้ และ AI จะเลือกต่อฉากให้ตามบทในโหมด review/auto"
+  },
+  characters: {
+    title: "ตัวละครประจำเรื่อง",
+    body: "ทะเบียนตัวละครที่ใช้ร่วมกันทุกเรื่อง\n\n<b>คำอธิบายรูปร่างหน้าตาชุด (look_prompt)</b> — เขียนเป็นภาษาอังกฤษและใช้คำเดิมทุกภาพ ระบบจะล็อก seed ของแต่ละตัวไว้ ทำให้หน้าตา/ชุดใกล้เคียงกันข้ามฉาก\nเช่น <i>young Thai man, short black hair, blue polo shirt</i>\n\n<b>บุคลิก</b> — ภาษาไทย ใช้ตอนเขียนสคริปต์ว่าตัวนี้พูดแบบไหน\n\n<b>เสียง</b> — เสียงที่ใช้พากย์ฉากของตัวนี้ (หญิง/ชาย) โคลนเสียงผูกได้ภายหลังผ่านทะเบียน"
   },
   tau: {
     title: "ระดับการโคลนเสียง (tau)",

@@ -52,6 +52,57 @@ DURATION_PRESETS = {
         "min_s": 135,
         "max_s": 375,
     },
+    # ตอนยาวแนวเล่าเรื่อง (ตัวอย่างช่อง CurioX ~24 นาที): ภาพต่อฉาก/เสียงพากย์ใช้ของเดิมทั้งหมด
+    # เพิ่มแค่ความยาวที่อนุญาต — media_count คือจำนวนฉากเริ่มต้น (ฉากจริงตามสคริปต์ยาวกว่านี้ได้)
+    # char_warn/char_over เทียบสัดส่วนจาก long (ไทย ~8 ตัวอักษร/วินาที): 10 นาที≈4800, 15≈7200, 30≈14400, 60≈28800
+    "ep10": {
+        "key": "ep10",
+        "label_th": "ตอนยาว 10 นาที",
+        "duration_text": "10 นาที (600 วินาที)",
+        "dialogue_lines": "150-180",
+        "media_count": 40,
+        "char_warn": 4000,
+        "char_over": 5600,
+        "min_s": 300,
+        "max_s": 900,
+        "episode": True,
+    },
+    "ep15": {
+        "key": "ep15",
+        "label_th": "ตอนยาว 15 นาที",
+        "duration_text": "15 นาที (900 วินาที)",
+        "dialogue_lines": "220-260",
+        "media_count": 60,
+        "char_warn": 6000,
+        "char_over": 8400,
+        "min_s": 450,
+        "max_s": 1350,
+        "episode": True,
+    },
+    "ep30": {
+        "key": "ep30",
+        "label_th": "ตอนยาว 30 นาที",
+        "duration_text": "30 นาที (1800 วินาที)",
+        "dialogue_lines": "450-520",
+        "media_count": 120,
+        "char_warn": 12000,
+        "char_over": 16800,
+        "min_s": 900,
+        "max_s": 2700,
+        "episode": True,
+    },
+    "ep60": {
+        "key": "ep60",
+        "label_th": "ตอนยาว 60 นาที",
+        "duration_text": "60 นาที (3600 วินาที)",
+        "dialogue_lines": "900-1050",
+        "media_count": 240,
+        "char_warn": 24000,
+        "char_over": 33600,
+        "min_s": 1800,
+        "max_s": 5400,
+        "episode": True,
+    },
 }
 
 
@@ -316,7 +367,8 @@ def _stat_rule(n: int) -> str:
 
 
 def _scene_prompt(topic: str, n: int, preset: dict, mode: str, particle: str,
-                  persona: str, context: str, want_stats: bool = False) -> str:
+                  persona: str, context: str, want_stats: bool = False,
+                  characters: list[dict] | None = None, default_kind: str = "narrate") -> str:
     target = (preset["char_warn"] + preset["char_over"]) // 2
     if mode == "dialogue":
         speech_rule = ("แต่ละฉาก text เป็นบทสนทนาหลายบรรทัด ขึ้นต้นด้วย A: (คนอธิบาย) "
@@ -324,6 +376,19 @@ def _scene_prompt(topic: str, n: int, preset: dict, mode: str, particle: str,
     else:
         speech_rule = "แต่ละฉาก text คือคำพูดบรรยาย 1-3 ประโยค"
     persona_rule = f"\n- บุคลิกผู้พูด: {persona.strip()}" if persona.strip() else ""
+    # โหมด ข/ค: รายชื่อตัวละครประจำเรื่อง — ให้โมเดลระบุ character (id) + kind ต่อฉากเอง
+    char_rule = ""
+    if characters:
+        roster = "; ".join(
+            f'{c.get("id")} = {c.get("name")} ({(c.get("persona") or "ไม่มีบุคลิกเฉพาะ")[:60]})'
+            for c in characters if isinstance(c, dict) and c.get("id"))
+        if roster:
+            char_rule = (
+                f"\n- ตัวละครประจำเรื่อง (ใช้ id นี้เท่านั้น): {roster}\n"
+                '- แต่ละฉากใส่ "character": "<id>" (ฉากที่ตัวละครโผล่/พูด) และ "kind": "still" (ภาพนิ่ง) '
+                'หรือ "talk" (ตัวละครพูด ปากขยับตามเสียง) — ฉากไม่มีตัวละครประจำเรื่องใส่ "kind": "narrate" '
+                f'และไม่ต้องใส่ character (ค่าเริ่มต้นของเรื่องคือ {default_kind})\n'
+                '- ถ้าฉากนั้นตัวละครต้อง "เดิน" ไปพร้อมกับพูด ให้ใส่ "walk": true (ตัวละครจะสลับเฟรมก้าวขาและเดินข้ามฉากขณะพูด)')
     return (
         f"เขียนสคริปต์วิดีโอ YouTube ภาษาไทย ({preset['duration_text']}) หัวข้อ: {topic}\n\n"
         f"ข้อมูลประกอบ:\n{context}\n\n"
@@ -339,6 +404,7 @@ def _scene_prompt(topic: str, n: int, preset: dict, mode: str, particle: str,
         f"- ภาษาไทยเท่านั้น ห้ามมีอักษรจีน ใช้ภาษาพูดเข้าใจง่าย มีตัวเลขหรือตัวอย่างจริง{persona_rule}\n"
         "- visual: ภาษาอังกฤษ 2-5 คำ บอกสิ่งที่ถ่ายเป็นภาพได้จริงตรงกับเนื้อหาฉากนั้น "
         "(คน สิ่งของ การกระทำ สถานที่) ห้ามเป็นคำนามธรรม แต่ละฉากต้องไม่ซ้ำกัน\n"
+        + char_rule
         + (_stat_rule(n) if want_stats else "")
         + "- hashtags 5-8 อัน"
     )
@@ -363,14 +429,75 @@ async def _custom_scene_meta(topic: str, texts: list[str], log: Callable | None,
     return await _llm_json(prompt, log) or {}
 
 
+async def _custom_scene_kinds(topic: str, texts: list[str], characters: list[dict],
+                              default_kind: str, log: Callable | None) -> list[dict]:
+    """ระบุ character/kind รายฉากสำหรับสคริปต์กำหนดเอง (โหมด ข/ค) — ใช้ LLM เดิมอ่านข้อความจริง
+    คืน list ยาวเท่ากับ texts: {"character": id|None, "kind": "narrate|still|talk"}
+    ล้มเหลว/ไม่มีตัวละคร: ทุกฉากเป็น narrate (พฤติกรรมเดิม ไม่บล็อกงาน)"""
+    out = [{"character": None, "kind": "narrate"} for _ in texts]
+    if not characters:
+        return out
+    roster = "; ".join(
+        f'{c.get("id")} = {c.get("name")} ({(c.get("persona") or "")[:60]})'
+        for c in characters if isinstance(c, dict) and c.get("id"))
+    if not roster:
+        return out
+    numbered = "\n".join(f"{i + 1}. {t[:300]}" for i, t in enumerate(texts))
+    prompt = (
+        f"สำหรับวิดีโอหัวข้อ \"{topic}\" ตัวละครประจำเรื่องมีดังนี้: {roster}\n"
+        "อ่านข้อความแต่ละฉากด้านล่าง แล้วตอบ JSON object รูปแบบ "
+        '{"scenes": [{"character": "<id หรือ null>", "kind": "still|talk|narrate"}]}\n'
+        f"scenes ต้องมี {len(texts)} รายการตามลำดับฉาก: ฉากที่ตัวละครโผล่/พูดให้ใส่ character เป็น id ของตัวนั้น "
+        f'และ kind เป็น "talk" (ตัวละครพูดเอง) หรือ "still" (โผล่เป็นภาพ) — ฉากบรรยายทั่วไปใส่ null + "narrate" '
+        f"(ค่าเริ่มต้นของเรื่องคือ {default_kind})\n\n{numbered}"
+    )
+    data = await _llm_json(prompt, log) or {}
+    rows = data.get("scenes") if isinstance(data.get("scenes"), list) else []
+    valid = {c.get("id") for c in characters if isinstance(c, dict) and c.get("id")}
+    for i, row in enumerate(rows[:len(texts)]):
+        if not isinstance(row, dict):
+            continue
+        cid = str(row.get("character") or "").strip()
+        kind = str(row.get("kind") or "").strip().lower()
+        if cid in valid:
+            out[i] = {"character": cid,
+                      "kind": kind if kind in ("still", "talk", "narrate") else (
+                          default_kind if default_kind in ("still", "talk", "narrate") else "narrate")}
+    return out
+
+
+async def generate_post_meta(topic: str, script: str, log: Callable | None = None) -> dict:
+    """ข้อความโพสต์สำหรับโหมด semi (เส้นทางคลาสสิกไม่ได้แบ่งฉาก/ไม่มี post ให้):
+    ชื่อคลิป + คำอธิบาย + แฮชแทก จากหัวข้อและสคริปต์จริง — ใช้ LLM เดิม (Gemini/Ollama) ไม่แต่งเนื้อหาใหม่
+    ล้มเหลวคืนค่าว่าง ผู้เรียกใช้หัวข้อเป็นชื่อคลิปแทน (ไม่บล็อกการสร้างคลิป)"""
+    prompt = (
+        f"สำหรับวิดีโอหัวข้อ \"{topic}\" ที่มีสคริปต์ต่อไปนี้ ตอบ JSON object รูปแบบ "
+        '{"title": "ชื่อคลิปภาษาไทย ไม่เกิน 60 ตัวอักษร ชวนคลิก", '
+        '"description": "คำอธิบายคลิปสำหรับโพสต์ 2-3 บรรทัด", '
+        '"hashtags": ["#แฮชแทก"]}\n'
+        f"hashtags 5-8 อัน เนื้อหาสคริปต์:\n{script[:3000]}"
+    )
+    data = await _llm_json(prompt, log) or {}
+    tags = data.get("hashtags") if isinstance(data.get("hashtags"), list) else []
+    return {
+        "title": str(data.get("title") or topic).strip()[:100] or topic,
+        "description": str(data.get("description") or "").strip(),
+        "hashtags": [h if h.startswith("#") else f"#{h}" for h in map(str, tags) if str(h).strip()][:10],
+    }
+
+
 async def generate_scene_script(project_id: str, topic: str, voice: str = "female",
                                 persona: str = "", custom_script: str = "",
                                 mode: str = "narration", duration_preset: str = "short",
                                 scene_count: int | None = None,
-                                log: Callable | None = None, want_stats: bool = False) -> dict:
-    """Returns {"scenes": [{"text", "visual", "stat"?}], "title", "description", "hashtags",
+                                log: Callable | None = None, want_stats: bool = False,
+                                characters: list[dict] | None = None,
+                                default_kind: str = "narrate") -> dict:
+    """Returns {"scenes": [{"text", "visual", "stat"?, "character"?, "kind"?}], "title", "description", "hashtags",
     "problems", "script"}. Scene text is already normalised for speech; "stat"
-    (want_stats only) is a checked stat-card spec whose numbers are in the scene."""
+    (want_stats only) is a checked stat-card spec whose numbers are in the scene.
+    characters/default_kind (โหมด ข/ค): ทะเบียนตัวละครประจำเรื่อง — ฉากที่โมเดลระบุ character/kind
+    ถูกเก็บไว้ให้ขั้นสื่อ/เรนเดอร์ใช้ต่อ ตรวจแล้วด้วยโค้ด (id ไม่มีจริง = ทิ้งเป็น narrate)"""
     import json
     from scripts.graphic_cards import clean_stat
     from scripts.script_tools import normalize_for_speech, split_scenes
@@ -388,9 +515,14 @@ async def generate_scene_script(project_id: str, topic: str, voice: str = "femal
         meta = await _custom_scene_meta(topic, texts, log, want_stats)
         visuals = meta.get("visuals") if isinstance(meta.get("visuals"), list) else []
         stats = meta.get("stats") if isinstance(meta.get("stats"), list) else []
+        # สคริปต์กำหนดเอง + ตัวละคร (โหมด ข/ค): ให้โมเดลระบุ character/kind รายฉากจากข้อความจริง
+        # (เดิมเส้นทาง custom ไม่ผ่าน prompt หลักเลย — ฉากจะไม่มี character เสมอ ต้องพึ่ง default_kind อย่างเดียว)
+        kinds_meta = await _custom_scene_kinds(topic, texts, characters or [], default_kind, log)
         data = {
             "scenes": [{"text": t, "visual": str(visuals[i]) if i < len(visuals) else topic,
-                        "stat": stats[i] if i < len(stats) else None}
+                        "stat": stats[i] if i < len(stats) else None,
+                        "character": kinds_meta[i].get("character"),
+                        "kind": kinds_meta[i].get("kind")}
                        for i, t in enumerate(texts)],
             "title": meta.get("title") or topic,
             "description": meta.get("description") or "",
@@ -401,7 +533,8 @@ async def generate_scene_script(project_id: str, topic: str, voice: str = "femal
             log(f"ใช้สคริปต์กำหนดเอง — แบ่งเป็น {len(texts)} ฉาก")
     else:
         context = await generate_brainstorm(topic, duration_preset=duration_preset) or f"Topic: {topic}"
-        prompt = _scene_prompt(topic, n, preset, mode, particle, persona, context, want_stats)
+        prompt = _scene_prompt(topic, n, preset, mode, particle, persona, context, want_stats,
+                               characters, default_kind)
         data = await _llm_json(prompt, log)
         problems = _scene_problems(data, n, preset, mode)
         for round_no in range(2):
@@ -435,6 +568,24 @@ async def generate_scene_script(project_id: str, topic: str, voice: str = "femal
         stat = clean_stat(s.get("stat"), text) if want_stats else None
         if stat:
             scene["stat"] = stat
+        # โหมด ข/ค: ตรวจ character/kind ที่โมเดลตอบด้วยโค้ด — id ไม่มีจริงหรือ kind ผิด = ทิ้งเป็น narrate
+        if characters:
+            valid_ids = {c.get("id") for c in characters if isinstance(c, dict) and c.get("id")}
+            cid = str(s.get("character") or "").strip()
+            kind = str(s.get("kind") or "").strip().lower()
+            if cid in valid_ids:
+                scene["character"] = cid
+                scene["kind"] = kind if kind in ("still", "talk", "narrate") else (
+                    default_kind if default_kind in ("still", "talk", "narrate") else "narrate")
+                # เดิน+พูด: ฉาก talk ที่บทบอกให้เดิน (walk=true) หรือข้อความมีกริยาเดินชัด ให้เดินข้ามฉาก
+                walk_flag = s.get("walk")
+                if walk_flag is True or (isinstance(walk_flag, str) and walk_flag.strip().lower() in ("true", "yes", "1")):
+                    scene["walk"] = True
+                elif scene["kind"] == "talk" and re.search(r"เดิน|ก้าว|เดินไป|เดินมา|เดินเข้า|เดินออก", text):
+                    scene["walk"] = True
+            elif kind in ("still", "talk") and default_kind in ("still", "talk"):
+                # โมเดลระบุ kind แต่ไม่ระบุตัวละคร: ใช้รูปแบบของเรื่องโดยไม่มีตัวละครเฉพาะ (ภาพ AI ปกติ)
+                scene["kind"] = "narrate"
         scenes.append(scene)
     if want_stats:
         # Never the closing CTA scene, and not more cards than the prompt allowed.

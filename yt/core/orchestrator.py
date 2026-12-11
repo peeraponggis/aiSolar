@@ -7,17 +7,19 @@
 # Author: Peerapong (Lungpee) -- ProInventive -- giskku@gmail.com
 # ============================================================================
 
+import asyncio
 import glob
 import json
 import os
 import re
 import shutil
+import subprocess
 import time
 import uuid
 import traceback
 from dataclasses import dataclass
 from core.logger import ProjectStatus
-from scripts.generate_script import generate_script, generate_scene_script, DURATION_PRESETS
+from scripts.generate_script import generate_script, generate_scene_script, generate_post_meta, DURATION_PRESETS
 from scripts.generate_audio import generate_audio
 from scripts.create_video import create_video, XFADE_DUR
 from scripts.fetch_images import fetch_background_media, fetch_scene_media
@@ -137,10 +139,21 @@ class Orchestrator:
                        voice_b: str = "", overlay_opts: dict | None = None,
                        duration_preset: str = "short", media_durations: list[float] | None = None,
                        run_mode: str = "semi", media_source: str = "pexels", ai_engine: str = "flux",
-                       graphics: bool = False):
+                       graphics: bool = False, characters: list[dict] | None = None,
+                       default_kind: str = "narrate"):
         vs = voice_settings or VoiceSettings()
         status = self.projects[project_id]
         status.run_mode = run_mode if run_mode in RUN_MODES else "semi"
+        # ตัวละครประจำเรื่อง + รูปแบบภาพเริ่มต้น (ก narrate / ข still / ค talk) — เลือกต่อเรื่องได้
+        from scripts.characters import KINDS as _KINDS, get as _get_character
+        status.characters = [c for c in (characters or []) if isinstance(c, dict) and c.get("id")]
+        # เติมข้อมูลตัวละครจากทะเบียนกลางถ้า caller ส่งมาแค่ id
+        fixed_chars = []
+        for c in status.characters:
+            full = _get_character(c["id"]) or c
+            fixed_chars.append(full)
+        status.characters = fixed_chars
+        status.default_kind = default_kind if default_kind in _KINDS else "narrate"
         try:
             clone_name = ""
             if vs.clone_voice_id:
@@ -176,6 +189,22 @@ class Orchestrator:
                 await self._generate_classic(status, project_id, topic, vs, preset, persona,
                                              custom_script, mode, voice_b, duration_preset,
                                              skip_media_fetch, orientation, clone_name)
+                # โหมด semi เดิมไม่มี post/thumbnail/clips ให้ (มีเฉพาะเส้นทาง scene) — สร้างข้อความโพสต์
+                # จากหัวข้อ+สคริปต์จริงตอนนี้เลย เพื่อให้จบคลิปแล้วได้ชื่อคลิป/แฮชแทก/ภาพปก/โฟลเดอร์ clips เหมือนทุกโหมด
+                # (render_video เรียก _finish ให้เสร็จอยู่แล้ว ไม่ต้องแตะเส้นทางเรนเดอร์)
+                try:
+                    status.post = await generate_post_meta(topic, status.script or "", status.log)
+                    status.log(f"ข้อความโพสต์พร้อม: {status.post.get('title', '')[:60]}", "success")
+                except Exception as e:
+                    status.post = {"title": topic, "description": "", "hashtags": []}
+                    status.log(f"สร้างข้อความโพสต์ไม่สำเร็จ (ใช้หัวข้อเป็นชื่อคลิปแทน): {e}", "warning")
+                # รูปแบบ ข/ค ในโหมด semi: สร้างภาพประจำตัวละครล่วงหน้า (ฉากคลาสสิกใช้ภาพหลังคิวตามปกติ
+                # ถ้าต้องการตัวละครในฉาก ให้สลับไปโหมด review/auto ซึ่ง scene มี character/kind รายฉาก)
+                if status.characters:
+                    from scripts.characters import ensure_character_images
+                    await ensure_character_images(project_id, status.characters, ai_engine,
+                                                  "landscape" if orientation == "landscape" else "portrait",
+                                                  status.log)
                 status.render_params = render_params
                 status.update("media_ready", 80)
                 status.log("จัดเรียง media ใน Storyboard แล้วกด 'สร้างวิดีโอ'")
@@ -198,8 +227,29 @@ class Orchestrator:
             desc = f"edge-tts: {vs.voice}"
         return desc + (f" | โทน: {vs.tone}" if vs.tone != "normal" else "")
 
+    def _scene_voice_plan(self, scenes: list[dict], characters: list[dict]) -> dict:
+        """แผนเสียงรายฉาก (โหมด ข/ค): {scene_index: voice_spec} สำหรับ generate_audio
+
+        generate_audio แปลง scene_index เป็น item index เองจาก timings จริง (ขอบเขตตัวอักษร)
+        ที่นี่คืนเฉพาะว่า "ฉากไหนใช้เสียงตัวละครตัวไหน" ไม่ต้องรู้จำนวนประโยค"""
+        if not characters:
+            return {}
+        by_id = {c.get("id"): c for c in characters if isinstance(c, dict) and c.get("id")}
+        plan: dict = {}
+        for i, s in enumerate(scenes):
+            cid = s.get("character")
+            kind = s.get("kind")
+            if cid and cid in by_id and kind in ("still", "talk"):
+                c = by_id[cid]
+                plan[i] = {"voice": c.get("voice") or "female",
+                           "clone_voice_id": c.get("clone_voice_id") or "",
+                           "clone_engine": c.get("clone_engine") or "openvoice",
+                           "character": cid, "kind": kind}
+        return plan
+
     async def _audio(self, status: ProjectStatus, project_id: str, script: str, vs: VoiceSettings,
-                     mode: str, voice_b: str, clone_name: str, report: dict | None = None) -> str:
+                     mode: str, voice_b: str, clone_name: str, report: dict | None = None,
+                     scene_voices: dict | None = None) -> str:
         status.log(f"สร้างเสียง ({self._voice_desc(vs, clone_name)})...")
         status.update("generating_audio", 50)
         audio_path = await generate_audio(
@@ -210,7 +260,7 @@ class Orchestrator:
             tone_preset=vs.tone_preset,
             clone_tau=vs.clone_tau,
             clone_engine=vs.clone_engine,
-            log=status.log, report=report,
+            log=status.log, report=report, scene_voices=scene_voices,
         )
         status.log("ได้เสียงแล้ว", "success")
         status.update("audio_done", 70, audio_path=audio_path)
@@ -259,11 +309,15 @@ class Orchestrator:
             if skip_media_fetch else []
         status.log("เขียนสคริปต์แบบแบ่งฉาก (Gemini) + คำค้นภาพของแต่ละฉาก...")
         status.update("brainstorming", 10)
+        # ตัวละครประจำเรื่อง: ส่งทะเบียนให้ผู้เขียนสคริปต์ระบุ character/kind รายฉาก (ก/ข/ค เลือกต่อฉากได้)
+        # โหมดเก่าไม่ส่ง characters เลย → prompt และผลลัพธ์เหมือนเดิมเป๊ะ
         res = await generate_scene_script(project_id, topic, voice=vs.voice, persona=persona,
                                           custom_script=custom_script, mode=mode,
                                           duration_preset=duration_preset,
                                           scene_count=len(uploaded) or None, log=status.log,
-                                          want_stats=graphics and not uploaded)
+                                          want_stats=graphics and not uploaded,
+                                          characters=status.characters or None,
+                                          default_kind=status.default_kind)
         scenes = res["scenes"]
         status.scenes = scenes
         status.post = {"title": res["title"], "description": res["description"],
@@ -272,8 +326,14 @@ class Orchestrator:
         status.update("script_done", 35, script=res["script"])
 
         report: dict = {}
+        # โหมด ข/ค: เสียงแยกตามฉาก — ผูกเสียงตัวละครกับช่วงประโยคของฉากนั้น
+        # (scene_spans คำนวณหลังเสียงหลักเสร็จ ใช้ขอบเขตฉากจากตัวอักษรสะสมเหมือนเดิม)
+        scene_voices = self._scene_voice_plan(scenes, status.characters or [])
+        if scene_voices:
+            status.log(f"เสียงแยกตามฉาก ({len(scene_voices)} ช่วง): "
+                       + ", ".join(f"ฉาก{list(scene_voices.keys())[:6]}"))
         audio_path = await self._audio(status, project_id, res["script"], vs, mode, voice_b,
-                                       clone_name, report)
+                                       clone_name, report, scene_voices=scene_voices or None)
         total = get_audio_duration(audio_path)
         spans = scene_spans(scenes, project_id, total)
 
@@ -281,12 +341,20 @@ class Orchestrator:
         if uploaded:
             status.log(f"ใช้สื่อที่อัปโหลด {len(uploaded)} ไฟล์ ตามลำดับฉาก")
         else:
+            # โหมด ข/ค: สร้างภาพประจำตัวละครคงที่ก่อน (prompt+seed คงที่ของแต่ละตัว) แล้วให้ฉากใช้ภาพนั้น
+            char_images: dict[str, str] = {}
+            if status.characters:
+                from scripts.characters import ensure_character_images
+                char_images = await ensure_character_images(
+                    project_id, status.characters, ai_engine,
+                    "landscape" if orientation == "landscape" else "portrait", status.log)
             labels = {"pexels": "Pexels", "ai": "ภาพ AI", "mixed": "Pexels + ภาพ AI"}
             status.log(f"หาสื่อทีละฉาก ({labels.get(media_source, media_source)})...")
             status.update("creating_video", 75)
             media = await fetch_scene_media(project_id, scenes, topic, orientation=orientation,
                                             source=media_source, ai_engine=ai_engine,
-                                            durations=spans, log=status.log, graphics=graphics)
+                                            durations=spans, log=status.log, graphics=graphics,
+                                            char_images=char_images or None)
             got = sum(1 for r in media if r["file"])
             status.log(f"ได้สื่อ {got}/{len(scenes)} ฉาก", "success" if got == len(scenes) else "warning")
 
@@ -312,6 +380,86 @@ class Orchestrator:
         else:
             status.log("พร้อมแล้ว — ตรวจ Storyboard / ดูตัวอย่างเร็ว แล้วกด 'สร้างวิดีโอ'")
 
+    async def _prepare_talk_clips(self, status, project_id: str, media_dir: str) -> list[str]:
+        """โหมด ค.: สร้างคลิปปากขยับรายฉาก (talk) จากภาพประจำตัว + เสียงช่วงของฉากนั้น
+
+        ใช้ timings.json (ช่วงเวลาประโยคจริง) + scene_spans ตัดเสียงรายฉากออกมา
+        ถ้าฉากใดทำไม่สำเร็จ: คืนค่าว่างเฉพาะฉากนั้น (ใช้ภาพนิ่งโหมด ข. แทน) ไม่ล้มทั้งเรื่อง"""
+        scenes = status.scenes or []
+        talk_idx = [i for i, s in enumerate(scenes)
+                    if s.get("kind") == "talk" and s.get("character")]
+        if not talk_idx or not status.audio_path or not os.path.exists(status.audio_path):
+            return []
+        try:
+            with open(os.path.join("projects", project_id, "audio", "timings.json"), encoding="utf-8") as f:
+                timing = json.load(f)
+        except (OSError, ValueError):
+            return []
+        from scripts.utils import get_audio_duration
+        from scripts.talking_head import render_talking_clip
+        total = get_audio_duration(status.audio_path)
+        spans = scene_spans(scenes, project_id, total)
+        # ช่วงเวลาเริ่มต้นของแต่ละฉากจาก spans (สะสม) — ตรงกับที่ _generate_scenes ใช้คำนวณ media_durations
+        starts, acc = [], 0.0
+        for d in spans:
+            starts.append(acc)
+            acc += d
+        made: list[str] = []
+        for i in talk_idx:
+            cid = scenes[i].get("character")
+            img = os.path.join("projects", project_id, "characters", f"{cid}.png")
+            if not os.path.exists(img):
+                # ภาพประจำตัวอาจยังไม่มี (สร้างตอน fetch ไม่สำเร็จ) — ใช้ภาพสื่อของฉากนั้นแทนถ้ามี
+                cand = sorted(glob.glob(os.path.join(media_dir, f"{i:02d}_img*")))
+                if not cand:
+                    continue
+                img = cand[0]
+            # แบบ B: หลายอิริยาบถของตัวนี้ (สร้างถ้ายังไม่มี) — สลับท่าเฉพาะตอนเว้นวรรคใน talking_head
+            poses: list[str] = []
+            char_obj = next((c for c in (status.characters or []) if c.get("id") == cid), None)
+            if char_obj:
+                try:
+                    from scripts.characters import ensure_character_poses, ensure_character_walk
+                    poses = await ensure_character_poses(
+                        project_id, char_obj,
+                        (status.render_params or {}).get("ai_engine") or "flux",
+                        "landscape" if (status.render_params or {}).get("aspect_ratios") == ["16:9"] else "portrait",
+                        status.log)
+                    # แบบเดิน: สร้างวงจรก้าวขา (ใช้ในฉาก talk ที่ตัวละครต้องเดิน+พูดพร้อมกัน)
+                    walk_frames = await ensure_character_walk(
+                        project_id, char_obj,
+                        (status.render_params or {}).get("ai_engine") or "flux",
+                        "landscape" if (status.render_params or {}).get("aspect_ratios") == ["16:9"] else "portrait",
+                        status.log)
+                except Exception as e:
+                    status.log(f"สร้างหลายอิริยาบถไม่สำเร็จ — ใช้ภาพเดียว: {str(e)[:120]}", "warning")
+                    walk_frames = []
+            seg_audio = os.path.join(media_dir, f"{i:02d}_talk.wav")
+            t0, t1 = starts[i], starts[i] + spans[i]
+            # ตัดเสียงช่วงฉากนี้ออกมาไฟล์ชั่วคราว (ffmpeg trim)
+            from scripts.create_video import FFMPEG as _FF
+            r = subprocess.run([_FF, "-y", "-ss", f"{t0:.3f}", "-t", f"{spans[i]:.3f}",
+                                "-i", status.audio_path, "-c:a", "pcm_s16le", "-ar", "48000", seg_audio],
+                               capture_output=True, timeout=120)
+            if r.returncode != 0 or not os.path.exists(seg_audio):
+                continue
+            out_clip = os.path.join(media_dir, f"{i:02d}_clip_talk.mp4")
+            # ฉากที่บทบอกให้เดิน (scene.walk=True) หรือค่าเริ่มต้นของเรื่องเป็น talk + ต้องการเดิน: ใช้วงจรเดิน
+            use_walk = bool(scenes[i].get("walk")) if isinstance(scenes[i], dict) else False
+            got = await asyncio.to_thread(
+                render_talking_clip, img, seg_audio, spans[i], out_clip, 25, status.log,
+                poses or None, (walk_frames if use_walk else None))
+            try:
+                os.remove(seg_audio)
+            except OSError:
+                pass
+            if got and os.path.exists(got):
+                made.append(got)
+                status.log(f"ฉาก {i + 1}: คลิปพูด (โหมด ค.) พร้อม", "success")
+            else:
+                status.log(f"ฉาก {i + 1}: ทำคลิปพูดไม่สำเร็จ — ใช้ภาพนิ่งแทน", "warning")
+        return made
+
     async def render_video(self, project_id: str):
         status = self.projects[project_id]
         render_start = time.time()
@@ -320,6 +468,12 @@ class Orchestrator:
             media_dir = os.path.join("projects", project_id, "media")
             videos = sorted(f for f in glob.glob(os.path.join(media_dir, "[0-9][0-9]_clip*")))
             images = sorted(glob.glob(os.path.join(media_dir, "[0-9][0-9]_img*")))
+
+            # โหมด ค. (talk): ฉากพูดใช้คลิปปากขยับที่เรนเดอร์ไว้ล่วงหน้าแทนภาพนิ่ง
+            # (สร้างครั้งเดียวก่อนเรนเดอร์รวม จากภาพประจำตัว + เสียงช่วงของฉากนั้นใน timings.json)
+            talk_clips = await self._prepare_talk_clips(status, project_id, media_dir)
+            if talk_clips:
+                videos = sorted(set(videos + talk_clips))
 
             bgm_path = params.get("bgm_path", "")
             bgm_volume = params.get("bgm_volume", 0.2)

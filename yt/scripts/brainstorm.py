@@ -55,7 +55,10 @@ async def gemini_generate(prompt: str, json_output: bool = False, timeout: float
 
 
 async def generate_brainstorm(topic: str, duration_preset: str = "short") -> str | None:
-    if duration_preset == "long":
+    if duration_preset in ("ep10", "ep15", "ep30", "ep60"):
+        label = {"ep10": "10 นาที", "ep15": "15 นาที", "ep30": "30 นาที", "ep60": "60 นาที"}[duration_preset]
+        style, facts = f"เนื้อหาเชิงลึกตอนยาว ({label}) สำหรับ YouTube", "15-30"
+    elif duration_preset == "long":
         style, facts = "เนื้อหาเชิงลึก (3-5 นาที) สำหรับ YouTube", "5-8"
     elif duration_preset == "medium":
         style, facts = "เนื้อหาปานกลาง (2-3 นาที) สำหรับ YouTube", "3-5"

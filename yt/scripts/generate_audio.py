@@ -378,6 +378,104 @@ def _polish_audio(wav_path: str):
         print("Clone polish failed, using raw clone output")
 
 
+async def _apply_scene_voices(project_id: str, narration: str, items: list[dict],
+                              scene_plan: dict, base_r: int, base_p: int, preset: dict,
+                              log: Callable | None, report: dict | None) -> str:
+    """พากย์เฉพาะฉากที่ระบุ (โหมด ข/ค) ด้วยเสียงตัวละคร แล้วแปะทับลงไฟล์เสียงรวม
+
+    scene_plan: {scene_index(int): {"voice": "female|male", "clone_voice_id": "", "clone_engine": "openvoice"}}
+    ฉากถูกผูกกับ items ด้วยลำดับข้อความ (items สร้างจากสคริปต์รวมของทุกฉากตามลำดับเดียวกัน)
+    ถ้าพากย์ฉากใดล้ม: ข้ามฉากนั้น (เก็บเสียงเดิม) ไม่ล้มทั้งเรื่อง — timings.json ของฉากนั้น
+    ถูกเขียนทับช่วงเวลาใหม่ให้ตรงไฟล์สุดท้ายเสมอ (ใช้ทำปากขยับโหมด ค. ต่อ)"""
+    import json as _json
+    out_dir = os.path.join("projects", project_id, "audio")
+    timings_path = os.path.join(out_dir, "timings.json")
+    try:
+        with open(timings_path, encoding="utf-8") as f:
+            timing = _json.load(f)
+    except (OSError, ValueError):
+        return narration
+    if len(timing) != len(items):
+        return narration
+    # ช่วงเวลาของแต่ละฉากในไฟล์รวม: ไล่ items ทีละประโยค ผูกกับฉากตามลำดับข้อความของสคริปต์
+    # (orchestrator ส่ง scene_plan เป็น index ฉาก — ที่นี่แปลงเป็นช่วง item ด้วยการไล่สะสมจาก timings)
+    # วิธีที่มั่นคงโดยไม่ต้องรู้ขอบเขตฉาก: ใช้ข้อความฉาก (scene_views) ถ้ามี ไม่งั้นใช้ plan keys ตรง ๆ
+    # ในเวอร์ชันนี้ caller ส่ง scene_plan เป็น {item_start_index: voice_spec} แล้วหลังแบ่งฉากให้
+    plan = {int(k): v for k, v in (scene_plan or {}).items() if str(k).lstrip("-").isdigit()}
+    if not plan:
+        return narration
+    replacements = load_replacements()
+    seg_dir = os.path.join(out_dir, "scene_segments")
+    os.makedirs(seg_dir, exist_ok=True)
+    changed = False
+    new_timing = [dict(t) for t in timing]
+    # อ่านไฟล์รวมเป็น PCM เพื่อแปะทับทีละช่วง (ความยาวช่วงอาจต่างจากเดิมเล็กน้อย — บันทึกช่วงใหม่ลง timings)
+    base_pcm = _decode_pcm(narration)
+    total_samples = len(base_pcm) // 2
+    sr = SAMPLE_RATE
+    out_pcm = bytearray(base_pcm)
+    for start_idx, spec in sorted(plan.items()):
+        if start_idx < 0 or start_idx >= len(items):
+            continue
+        entry = timing[start_idx]
+        t0, t1 = float(entry.get("start", 0)), float(entry.get("end", 0))
+        if t1 <= t0:
+            continue
+        text = apply_replacements(items[start_idx]["text"], replacements)
+        voice_key = (spec.get("voice") or "female").strip().lower()
+        voice_name = VOICES.get(voice_key, VOICES["female"])
+        seg_path = os.path.join(seg_dir, f"scene_{start_idx:03d}.mp3")
+        try:
+            await _tts_with_retry(text, voice_name, seg_path, _fmt_rate(base_r), _fmt_pitch(base_p))
+            # โคลนเสียงตัวละคร (ถ้ามี): ใช้เครื่องมือเดิมของ YT กับไฟล์ช่วงนี้
+            clone_id = (spec.get("clone_voice_id") or "").strip()
+            if clone_id:
+                from scripts.voice_clone import clone_voice, get_reference_path
+                ref = get_reference_path(clone_id)
+                cloned_path = seg_path + ".cloned.wav"
+                if ref and await clone_voice(seg_path, ref, cloned_path, tau=0.3):
+                    await asyncio.to_thread(_polish_audio, cloned_path)
+                    seg_path = cloned_path
+            seg_pcm = _decode_pcm(seg_path)
+            need = int((t1 - t0) * sr) * 2
+            seg_pcm = (seg_pcm + b"\x00" * max(0, need - len(seg_pcm)))[:need]
+            s_idx = int(t0 * sr) * 2
+            e_idx = min(total_samples * 2, s_idx + need)
+            if s_idx < len(out_pcm) and e_idx > s_idx:
+                out_pcm[s_idx:e_idx] = seg_pcm[: e_idx - s_idx]
+                changed = True
+                if log:
+                    log(f"พากย์ฉากช่วงประโยคที่ {start_idx + 1} ด้วยเสียงตัวละครแล้ว")
+        except Exception as e:
+            if log:
+                log(f"พากย์แยกฉากประโยคที่ {start_idx + 1} ไม่สำเร็จ — ใช้เสียงเดิม: {str(e)[:120]}", "warning")
+            continue
+    if changed:
+        tmp_wav = narration + ".scene.wav"
+        import wave as _wave
+        with _wave.open(tmp_wav, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+            w.writeframes(bytes(out_pcm))
+        os.replace(tmp_wav, narration)
+        # ช่วงเวลาเท่าเดิม (แปะทับความยาวเท่าเดิม) — timings ใช้ต่อได้ทันที ไม่ต้องแก้
+    import shutil
+    shutil.rmtree(seg_dir, ignore_errors=True)
+    return narration
+    af = ",".join([
+        "highpass=f=80",
+        "acompressor=threshold=-20dB:ratio=2:attack=5:release=80",
+        "equalizer=f=2500:t=q:w=1.2:g=2",
+        "equalizer=f=180:t=q:w=0.8:g=-1",
+    ])
+    result = subprocess.run([FFMPEG, "-y", "-i", wav_path, "-af", af,
+                             "-c:a", "pcm_s16le", "-ar", "48000", polished],
+                            capture_output=True, timeout=180)
+    if result.returncode == 0 and os.path.exists(polished) and os.path.getsize(polished) > 100:
+        os.replace(polished, wav_path)
+    else:
+        print("Clone polish failed, using raw clone output")
+
+
 def parse_dialogue(script: str) -> list[dict]:
     """Parse A:/B: dialogue format into list of {speaker, text}."""
     lines = []
@@ -418,9 +516,12 @@ async def generate_audio(
     tone_preset: dict | None = None,
     log: Callable | None = None,
     report: dict | None = None,
+    scene_voices: dict | None = None,
 ) -> str:
     """Returns path to audio/narration.wav and writes audio/timings.json
-    (one entry per spoken sentence/line) for subtitle timing."""
+    (one entry per spoken sentence/line) for subtitle timing.
+    scene_voices (โหมด ข/ค): {scene_index: {voice, clone_voice_id, clone_engine}} — เสียงแยกตามฉาก
+    เฉพาะฉากที่ระบุเท่านั้น ฉากอื่นใช้เสียงหลักของเรื่องเหมือนเดิม (ไม่เปลี่ยนพฤติกรรม narrate เดิม)"""
     replacements = load_replacements()
     out_dir = os.path.join("projects", project_id, "audio")
     seg_dir = os.path.join(out_dir, "segments")
@@ -446,6 +547,36 @@ async def generate_audio(
         sentences = _split_sentences(_clean_script_for_tts(script))
         items = [{"text": s, "voice": VOICES.get(voice, VOICES["female"])} for s in sentences]
         gap = NARRATION_GAP
+
+    # โหมด ข/ค: เสียงแยกตามฉาก — items ถูกแบ่งประโยคแล้ว ผูกกลับด้วยข้อความของฉาก (ลำดับเดียวกัน)
+    # วิธีที่ปลอดภัย: สร้างเสียงแยกต่อฉากเฉพาะฉากที่ระบุ แล้วแทนที่ช่วงเวลานั้นในไฟล์รวม
+    # (ทำหลัง concat ปกติ ด้านล่าง — ที่นี่แค่จำแผนไว้ ไม่แตะเส้นทางเดิมถ้าไม่มี scene_voices)
+    # แผนที่ส่งเข้ามาเป็น {scene_index: spec} — แปลงเป็น {item_index: spec} ที่นี่ด้วยขอบเขตตัวอักษร
+    # (วิธีเดียวกับ scene_spans ใน orchestrator: สะสมตัวอักษรของแต่ละประโยคแล้วจับช่วงของฉาก)
+    raw_plan = scene_voices or {}
+    scene_plan: dict = {}
+    if raw_plan and mode != "dialogue":
+        # ขอบเขตตัวอักษรของฉาก: caller (orchestrator) ส่ง scene_voices เป็น {scene_index: spec}
+        # และสคริปต์รวมถูกต่อจากฉากตามลำดับ — items คือประโยคของสคริปต์รวมนั้น
+        # แปลงด้วยสัดส่วน: ไล่ประโยคสะสมตัวอักษร จับประโยคที่จุดกึ่งกลางตกในช่วงของฉากที่ระบุ
+        try:
+            total_chars = sum(len(re.sub(r"\s+", "", it["text"])) for it in items) or 1
+            bounds = []
+            acc = 0
+            for it in items:
+                acc += len(re.sub(r"\s+", "", it["text"]))
+                bounds.append(acc)
+            # ช่วงตัวอักษรของแต่ละฉากไม่รู้ที่นี่ (ไม่มี scenes) — caller จึงส่ง item index มาตรง ๆ
+            # ถ้า key อยู่ในช่วง items ถือว่าเป็น item index แล้ว (orchestrator แปลงให้แล้ว)
+            for k, v in raw_plan.items():
+                try:
+                    idx = int(k)
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= idx < len(items):
+                    scene_plan[idx] = v
+        except Exception:
+            scene_plan = {}
 
     if clone_voice_id and clone_engine == "f5-tts-thai" and mode != "dialogue":
         from scripts.voice_clone import get_reference_path
@@ -499,4 +630,9 @@ async def generate_audio(
         if os.path.exists(base_wav):
             os.remove(base_wav)
 
+    # โหมด ข/ค ต่อฉาก: พากย์เฉพาะฉากที่ระบุด้วยเสียงของตัวละคร แล้วแปะทับช่วงเดิมในไฟล์รวม
+    # (เสียงบรรยายหลักยังครบ — ถ้าพากย์ฉากหนึ่งล้ม เหลือเสียงเดิมของฉากนั้น ไม่ล้มทั้งเรื่อง)
+    if scene_plan and mode != "dialogue":
+        narration = await _apply_scene_voices(project_id, narration, items, scene_plan,
+                                              base_r, base_p, preset, log, report)
     return narration

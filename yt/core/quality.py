@@ -26,7 +26,13 @@ def check_before_render(audio_path: str, preset: dict, scenes: list[dict],
 
     seconds = get_audio_duration(audio_path) if audio_path and os.path.exists(audio_path) else 0
     low, high = preset["min_s"], preset["max_s"]
-    if not low <= seconds <= high:
+    if preset.get("episode"):
+        # ตอนยาว (10-60 นาที): เสียงยาวกว่าช่วงเป๊ะเป็นเรื่องปกติของสคริปต์ยาว — ตีตกเฉพาะสั้นผิดปกติ
+        # (ต่ำกว่าครึ่งหนึ่งของเป้า) กันเสียงขาด/สคริปต์ไม่ครบเท่านั้น ไม่ห้ามยาวเกินเป้า
+        target = {"ep10": 600, "ep15": 900, "ep30": 1800, "ep60": 3600}.get(preset.get("key") or "", high * 2 // 3)
+        if seconds < target * 0.5:
+            reasons.append(f"เสียงยาว {seconds:.0f} วินาที สั้นกว่าครึ่งของเป้าตอน ({target} วินาที) — อาจขาดตอน")
+    elif not low <= seconds <= high:
         reasons.append(f"เสียงยาว {seconds:.0f} วินาที นอกช่วงที่ตั้งไว้ ({low}-{high} วินาที)")
 
     english = sorted({w for s in scenes for w in leftover_english(s["text"])})

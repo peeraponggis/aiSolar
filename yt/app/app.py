@@ -131,6 +131,8 @@ class GenerateRequest(BaseModel):
     media_source: str = "pexels"
     ai_engine: str = "flux"
     graphics: str = "off"
+    characters: str = ""
+    default_kind: str = "narrate"
 
 
 def _prepare_generation(req: GenerateRequest):
@@ -184,7 +186,7 @@ def _prepare_generation(req: GenerateRequest):
             "base_pitch": max(-30, min(30, tone_pitch)),
             "variation": max(0, min(30, tone_var)),
         }
-    valid_presets = {"short", "medium", "long"}
+    valid_presets = {"short", "medium", "long", "ep10", "ep15", "ep30", "ep60"}
     dur_preset = duration_preset if duration_preset in valid_presets else "short"
     tau_val = max(10, min(80, clone_tau)) / 100.0
     valid_clone = {"openvoice", "f5-tts-thai"}
@@ -222,6 +224,20 @@ def _prepare_generation(req: GenerateRequest):
             dur_list = [float(d) for d in media_durations.split(",") if d.strip()]
         except ValueError:
             dur_list = None
+    # ตัวละครประจำเรื่อง (โหมด ข/ค): รับเป็น JSON list ของ id หรือ object เต็ม — ไม่ส่ง = ไม่มีตัวละคร (พฤติกรรมเดิม)
+    chars_list: list[dict] = []
+    if req.characters and req.characters.strip():
+        try:
+            parsed = json.loads(req.characters)
+            if isinstance(parsed, list):
+                for it in parsed:
+                    if isinstance(it, dict) and it.get("id"):
+                        chars_list.append(it)
+                    elif isinstance(it, str) and it.strip():
+                        chars_list.append({"id": it.strip()})
+        except ValueError:
+            print("Ignoring characters: not valid JSON")
+    valid_kinds = {"narrate", "still", "talk"}
     return project_id, (
         orchestrator.generate(project_id, topic, vs,
                               skip_media_fetch=skip_fetch,
@@ -239,7 +255,9 @@ def _prepare_generation(req: GenerateRequest):
                               run_mode=req.run_mode if req.run_mode in ("semi", "review", "auto") else "semi",
                               media_source=req.media_source if req.media_source in ("pexels", "ai", "mixed") else "pexels",
                               ai_engine=req.ai_engine if req.ai_engine in ("flux", "flux-fast", "gemini") else "flux",
-                              graphics=req.graphics == "on")
+                              graphics=req.graphics == "on",
+                              characters=chars_list or None,
+                              default_kind=req.default_kind if req.default_kind in valid_kinds else "narrate")
     )
 
 
@@ -248,6 +266,41 @@ async def generate_video(req: GenerateRequest):
     project_id, job = _prepare_generation(req)
     _spawn(job)
     return {"id": project_id, "status": "processing"}
+
+
+# ── ตัวละครประจำเรื่อง (โหมด ข/ค): ทะเบียนกลางที่ทุกเรื่องใช้ร่วมกัน ──
+
+@app.get("/api/characters")
+async def characters_list():
+    from scripts.characters import load_all
+    return load_all()
+
+
+@app.post("/api/characters")
+async def characters_create(body: dict):
+    from scripts.characters import upsert
+    try:
+        return upsert(body or {})
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.put("/api/characters/{cid}")
+async def characters_update(cid: str, body: dict):
+    from scripts.characters import get, upsert
+    if not get(cid):
+        return JSONResponse({"error": "ไม่พบตัวละคร"}, status_code=404)
+    try:
+        return upsert(body or {}, cid)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.delete("/api/characters/{cid}")
+async def characters_delete(cid: str):
+    from scripts.characters import remove
+    remove(cid)
+    return {"ok": True}
 
 
 # ── Queue: many topics, one clip at a time, fully automatic ──

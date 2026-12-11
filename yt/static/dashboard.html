@@ -153,6 +153,33 @@
               <button class="duration-btn active" data-dur="short" onclick="selectDuration('short')">Shorts</button>
               <button class="duration-btn" data-dur="medium" onclick="selectDuration('medium')">ปานกลาง</button>
               <button class="duration-btn" data-dur="long" onclick="selectDuration('long')">ยาว</button>
+              <button class="duration-btn" data-dur="ep10" onclick="selectDuration('ep10')">ตอน 10 นาที</button>
+              <button class="duration-btn" data-dur="ep15" onclick="selectDuration('ep15')">ตอน 15 นาที</button>
+              <button class="duration-btn" data-dur="ep30" onclick="selectDuration('ep30')">ตอน 30 นาที</button>
+              <button class="duration-btn" data-dur="ep60" onclick="selectDuration('ep60')">ตอน 60 นาที</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <label>รูปแบบภาพ <button class="help-btn" onclick="showHelp('kind')">?</button></label>
+            <div class="voice-toggle">
+              <button class="voice-btn active" data-kind="narrate" onclick="selectKind('narrate')">ก. เล่าเรื่อง</button>
+              <button class="voice-btn" data-kind="still" onclick="selectKind('still')">ข. ตัวละครนิ่ง</button>
+              <button class="voice-btn" data-kind="talk" onclick="selectKind('talk')">ค. ตัวละครพูด</button>
+            </div>
+          </div>
+          <div id="characterRow" class="setting-row hidden">
+            <label>ตัวละครประจำเรื่อง <button class="help-btn" onclick="showHelp('characters')">?</button></label>
+            <div id="characterList" class="character-list"></div>
+            <button type="button" class="mini-btn" onclick="toggleCharacterForm()">+ เพิ่มตัวละคร</button>
+            <div id="characterForm" class="hidden">
+              <input id="charName" placeholder="ชื่อตัวละคร เช่น สมชาย" maxlength="60">
+              <textarea id="charLook" rows="2" placeholder="รูปร่าง หน้าตา ทรงผม เสื้อผ้า (ภาษาอังกฤษ เช่น young Thai man, short black hair, blue shirt)"></textarea>
+              <input id="charPersona" placeholder="บุคลิก (ภาษาไทย เช่น พูดตรง ชอบแซว)" maxlength="300">
+              <select id="charVoice">
+                <option value="female">เสียงหญิง (เปรมวดี)</option>
+                <option value="male">เสียงชาย (นิวัตน์)</option>
+              </select>
+              <button type="button" class="mini-btn" onclick="saveCharacter()">บันทึกตัวละคร</button>
             </div>
           </div>
           <div class="setting-row">

@@ -29,6 +29,8 @@ class ProjectStatus:
     run_mode: str = "semi"
     scenes: list | None = None
     post: dict | None = None
+    characters: list | None = None
+    default_kind: str = "narrate"
     review_reasons: list | None = None
     clips_folder: str | None = None
     created_at: float = field(default_factory=time.time)
@@ -63,6 +65,8 @@ class ProjectStatus:
             "run_mode": self.run_mode,
             "scenes": self.scenes,
             "post": self.post,
+            "characters": self.characters,
+            "default_kind": self.default_kind,
             "review_reasons": self.review_reasons,
             "clips_folder": self.clips_folder,
             "created_at": self.created_at,
@@ -94,6 +98,8 @@ class ProjectStatus:
             run_mode=d.get("run_mode", "semi"),
             scenes=d.get("scenes"),
             post=d.get("post"),
+            characters=d.get("characters"),
+            default_kind=d.get("default_kind", "narrate"),
             review_reasons=d.get("review_reasons"),
             clips_folder=d.get("clips_folder"),
             created_at=d.get("created_at", 0),
