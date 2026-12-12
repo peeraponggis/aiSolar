@@ -21,12 +21,15 @@ import tkinter as tk
 
 
 class TextInputPopup:
-    def __init__(self, root, on_submit, on_talk=None, is_recording=None):
+    def __init__(self, root, on_submit, on_talk=None, is_recording=None, on_stop=None, is_answering=None):
         # on_talk = สลับอัด/หยุดเสียง (ตัวเดียวกับคีย์ลัด Ctrl+Alt+L) · is_recording = เช็คสถานะอัดอยู่ไหมสำหรับป้ายปุ่ม
+        # on_stop = หยุดลุงพีที่กำลังตอบ/พูดอยู่ · is_answering = เช็คสถานะกำลังตอบไหมสำหรับเปิด/ปิดปุ่มหยุดตอบ
         self.root = root
         self.on_submit = on_submit
         self.on_talk = on_talk
         self.is_recording = is_recording
+        self.on_stop = on_stop
+        self.is_answering = is_answering
 
         self.win = tk.Toplevel(root)
         self.win.title("พิมพ์ถามลุงพี")
@@ -38,6 +41,17 @@ class TextInputPopup:
         body.pack()
         self.hint_var = tk.StringVar(value="พิมพ์คำถาม/คำสั่ง หรือกดปุ่ม «กดแล้วพูด» แล้วพูดได้เลยครับ")
         tk.Label(body, textvariable=self.hint_var, font=("Segoe UI", 10), wraplength=360, justify="left").pack(anchor="w")
+
+        # กล่องแชทย้อนหลัง: แสดงคำถาม+คำตอบที่ผ่านมาให้เห็นต่อเนื่อง (เฉพาะในเซสชันนี้ ไม่บันทึกไฟล์)
+        chat_frame = tk.Frame(body)
+        chat_frame.pack(pady=(8, 0), fill="x")
+        self.chat = tk.Text(chat_frame, font=("Segoe UI", 10), width=42, height=7,
+                            wrap="word", state="disabled", relief="solid", borderwidth=1)
+        self.chat.pack(side="left", fill="both", expand=True)
+        chat_scroll = tk.Scrollbar(chat_frame, command=self.chat.yview)
+        chat_scroll.pack(side="right", fill="y")
+        self.chat.configure(yscrollcommand=chat_scroll.set)
+
         self.text_var = tk.StringVar()
         self.entry = tk.Entry(body, textvariable=self.text_var, font=("Segoe UI", 11), width=42)
         self.entry.pack(pady=(8, 10), fill="x")
@@ -49,15 +63,22 @@ class TextInputPopup:
             self.talk_btn = tk.Button(btns, text="กดแล้วพูด", command=self._toggle_talk,
                                       width=18, font=("Segoe UI", 11, "bold"))
             self.talk_btn.pack(side="left", padx=(8, 0))
+        if self.on_stop:   # ปุ่มหยุดตอบ: เปิดใช้เฉพาะตอนลุงพีกำลังตอบ/พูดอยู่ (เช็คทุกวินาทีใน _poll_talk)
+            self.stop_btn = tk.Button(btns, text="หยุดตอบ", command=self._stop,
+                                      width=10, fg="#C00000", state="disabled")
+            self.stop_btn.pack(side="left", padx=(8, 0))
         tk.Button(btns, text="ซ่อน", command=self.hide, width=10).pack(side="left", padx=(8, 0))
 
         self.entry.bind("<Return>", lambda e: self._submit())
+        if self.on_stop:   # Esc = หยุดตอบเหมือนกดปุ่ม (bind ทั้งหน้าต่าง + ช่องพิมพ์ กันโฟกัสอยู่ช่องพิมพ์แล้ว Esc ไม่ทำงาน)
+            self.entry.bind("<Escape>", lambda e: self._stop())
+            self.win.bind("<Escape>", lambda e: self._stop())
         # Tkinter Entry รองรับ Ctrl+C/V/X (copy/paste/cut) อยู่แล้วโดยปริยาย แต่ไม่มี Ctrl+A
         # (select all) มาให้ - ต้อง bind เพิ่มเอง ไม่งั้นกด Ctrl+A แล้วจะไม่มีอะไรเกิดขึ้น
         self.entry.bind("<Control-a>", self._select_all)
         self.entry.bind("<Control-A>", self._select_all)
-        if self.on_talk:
-            self._poll_talk()   # ซิงค์ป้ายปุ่มกับสถานะอัดจริง (เผื่อสลับด้วยคีย์ลัด)
+        if self.on_talk or self.on_stop:
+            self._poll_talk()   # ซิงค์ป้ายปุ่มกับสถานะอัดจริง (เผื่อสลับด้วยคีย์ลัด) + เปิด/ปิดปุ่มหยุดตอบตามสถานะกำลังตอบ
         self._position()
 
     def _select_all(self, event):
@@ -89,9 +110,33 @@ class TextInputPopup:
             self.on_talk()
         self.root.after(150, self._refresh_talk)
 
+    def _refresh_stop(self):
+        if not hasattr(self, "stop_btn"):
+            return
+        answering = bool(self.is_answering and self.is_answering())
+        self.stop_btn.configure(state="normal" if answering else "disabled")
+
+    def _stop(self):
+        if self.on_stop:
+            self.on_stop()
+        self.root.after(150, self._refresh_stop)
+
     def _poll_talk(self):
         self._refresh_talk()
+        self._refresh_stop()
         self.root.after(1000, self._poll_talk)
+
+    def append_exchange(self, question, answer):
+        """เพิ่มคำถาม+คำตอบลงกล่องแชทย้อนหลัง แล้วเลื่อนไปล่างสุดให้เห็นคำตอบล่าสุด"""
+        q = str(question or "").strip()
+        a = str(answer or "").strip()
+        if not q:
+            return
+        self.chat.configure(state="normal")
+        self.chat.insert("end", f"คำถาม: {q}\n")
+        self.chat.insert("end", f"ลุงพี: {a}\n\n" if a else "\n")
+        self.chat.see("end")
+        self.chat.configure(state="disabled")
 
     def set_hint(self, text):
         self.hint_var.set(text)

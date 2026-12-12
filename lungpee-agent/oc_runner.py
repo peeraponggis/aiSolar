@@ -23,6 +23,7 @@ import logging
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -76,7 +77,10 @@ def _extract_say(out: str):
     return "\n".join(lines[-30:])
 
 
-def _run(prompt: str, title: str, timeout_s: int, cwd: str, auto: bool = False, agent: str = None):
+CANCELLED = "CANCELLED"   # err พิเศษ: ผู้ใช้กดหยุดตอบ — ผู้เรียกห้ามลอง fallback ต่อ (จะไปเริ่มงานใหม่ทันที)
+
+
+def _run(prompt: str, title: str, timeout_s: int, cwd: str, auto: bool = False, agent: str = None, stop_event=None):
     env = dict(os.environ)
     env.update({
         "XDG_CONFIG_HOME": str(OC_HOME / "home" / "config"),
@@ -100,12 +104,22 @@ def _run(prompt: str, title: str, timeout_s: int, cwd: str, auto: bool = False, 
                                 text=True, encoding="utf-8", errors="replace")
     except OSError as e:
         return None, f"เปิด OpenCode ไม่ได้: {e}"
-    try:
-        out, err = proc.communicate(timeout=timeout_s)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        out, err = proc.communicate()
-        return _extract_say(out or ""), f"หมดเวลา {timeout_s} วินาทีระหว่างทำงาน"
+    # รอจบแบบวนเช็คทุกวินาที (communicate เรียกซ้ำหลัง TimeoutExpired ได้) เพื่อให้ปุ่มหยุดตอบยกเลิกได้ทันที
+    deadline = time.time() + timeout_s
+    while True:
+        try:
+            out, err = proc.communicate(timeout=1)
+            break
+        except subprocess.TimeoutExpired:
+            if stop_event is not None and stop_event.is_set():
+                proc.kill()
+                out, err = proc.communicate()
+                log.info("oc_runner: ผู้ใช้กดหยุดตอบ — ฆ่า %s แล้ว", title)
+                return _extract_say(out or ""), CANCELLED
+            if time.time() >= deadline:
+                proc.kill()
+                out, err = proc.communicate()
+                return _extract_say(out or ""), f"หมดเวลา {timeout_s} วินาทีระหว่างทำงาน"
     say = _extract_say(out or "")
     if say:
         return say, None
@@ -113,7 +127,7 @@ def _run(prompt: str, title: str, timeout_s: int, cwd: str, auto: bool = False, 
     return None, "OC ไม่ตอบกลับ" + (f" ({' / '.join(tail)})" if tail else "")
 
 
-def propose_plan(task: str, cwd: str = DEFAULT_CWD):
+def propose_plan(task: str, cwd: str = DEFAULT_CWD, stop_event=None):
     """ให้ OC เสนอแผนอย่างเดียว — ห้ามแตะเครื่องมือ/ไฟล์ใด ๆ ในขั้นนี้"""
     prompt = "\n".join([
         "คุณคือ ลุงพี (OpenCode agent สำหรับงานแก้โค้ด ผ่านโปรแกรมผู้ช่วยเสียง lungpee-agent) ที่ทำงานเบื้องหลังให้ผู้ใช้ (เจ้าของเครื่อง)",
@@ -126,23 +140,27 @@ def propose_plan(task: str, cwd: str = DEFAULT_CWD):
     with _LOCK:
         # เอเจนต์ lungpee-plan ถูกล็อกสิทธิ์แก้ไฟล์/รันคำสั่งไว้ใน opencode.json แล้ว --auto ที่นี่อนุมัติเฉพาะเครื่องมืออ่าน/วางแผน
         # (ไม่งั้น run แบบ headless จะขออนุญาตไม่ได้แล้วจบเงียบโดยไม่มีข้อความ - เจอตอนทดสอบจริง)
-        say, err = _run(prompt, "lungpee-agent: เสนอแผน", PLAN_TIMEOUT, cwd, auto=True, agent="lungpee-plan")
+        say, err = _run(prompt, "lungpee-agent: เสนอแผน", PLAN_TIMEOUT, cwd, auto=True, agent="lungpee-plan", stop_event=stop_event)
+        if err == CANCELLED:
+            return say, CANCELLED
         if not say:
             # บางครั้งเซสชันจบเงียบเมื่อโมเดลชนสิทธิ์ที่ถูกห้าม — ถอยไปเอเจนต์หลักด้วยคำสั่งสั้นแบบข้อความล้วน
             # (รูปแบบสั้นนี้ทดสอบจริงแล้ว: โมเดลตอบแผนเป็นข้อความโดยไม่สร้างไฟล์)
             short = (f"ช่วยวางแผนงานนี้เป็นข้อ ๆ สั้น ๆ ไม่เกิน 8 ขั้น ห้ามลงมือทำเอง ห้ามสร้างหรือแก้ไฟล์ใด ๆ: {task} "
                      "ท้ายสุดเขียนบรรทัดเดียวว่า พร้อมทำเมื่อผู้ใช้กดอนุมัติ")
-            say, err = _run(short, "lungpee-agent: เสนอแผน (ข้อความล้วน)", PLAN_TIMEOUT, cwd, auto=True)
+            say, err = _run(short, "lungpee-agent: เสนอแผน (ข้อความล้วน)", PLAN_TIMEOUT, cwd, auto=True, stop_event=stop_event)
+            if err == CANCELLED:
+                return say, CANCELLED
         if say and "พร้อมทำเมื่อผู้ใช้กดอนุมัติ" not in say:
             # โมเดลบางครั้งจบหลังอ่านไฟล์โดยไม่สรุปแผน — ถามซ้ำแบบข้อความล้วนอีกครั้งเดียว
             say2, _err2 = _run(f"ช่วยวางแผนงานนี้เป็นข้อ ๆ สั้น ๆ ไม่เกิน 8 ขั้น ห้ามลงมือทำเอง ห้ามสร้างหรือแก้ไฟล์ใด ๆ และห้ามเรียกเครื่องมือเพิ่ม ตอบเป็นข้อความอย่างเดียว: {task} ท้ายสุดเขียนบรรทัดเดียวว่า พร้อมทำเมื่อผู้ใช้กดอนุมัติ",
-                               "lungpee-agent: เสนอแผน (ถามซ้ำ)", PLAN_TIMEOUT, cwd, auto=True)
+                               "lungpee-agent: เสนอแผน (ถามซ้ำ)", PLAN_TIMEOUT, cwd, auto=True, stop_event=stop_event)
             if say2:
                 return say2, None
         return say, err
 
 
-def execute_plan(task: str, plan: str, cwd: str = DEFAULT_CWD):
+def execute_plan(task: str, plan: str, cwd: str = DEFAULT_CWD, stop_event=None):
     """ลงมือทำงานจริงหลังผู้ใช้กดอนุมัติแผนแล้ว — OC ใช้เครื่องมือได้เต็มที่"""
     prompt = "\n".join([
         "คุณคือ ลุงพี (OpenCode agent สำหรับงานแก้โค้ด ผ่านโปรแกรมผู้ช่วยเสียง lungpee-agent) ที่ทำงานเบื้องหลังให้ผู้ใช้ (เจ้าของเครื่อง)",
@@ -158,7 +176,9 @@ def execute_plan(task: str, plan: str, cwd: str = DEFAULT_CWD):
     with _LOCK:
         # ขั้นลงมือทำจริงใช้เอเจนต์ lungpee (primary · กฎลุงพีเต็มรูปแบบในไฟล์ agent)
         # ถ้าเครื่องนั้นยังไม่มีเอเจนต์นี้ (เช่นยังไม่ได้ติดตั้งไฟล์ agent) จะเงียบ/ไม่ตอบ — ถอยไปเอเจนต์หลักให้งานไม่ค้าง
-        say, err = _run(prompt, "lungpee-agent: ลงมือทำงาน", EXEC_TIMEOUT, cwd, auto=True, agent="lungpee")
+        say, err = _run(prompt, "lungpee-agent: ลงมือทำงาน", EXEC_TIMEOUT, cwd, auto=True, agent="lungpee", stop_event=stop_event)
+        if err == CANCELLED:
+            return say, CANCELLED
         if not say:
-            say, err = _run(prompt, "lungpee-agent: ลงมือทำงาน (เอเจนต์หลัก)", EXEC_TIMEOUT, cwd, auto=True)
+            say, err = _run(prompt, "lungpee-agent: ลงมือทำงาน (เอเจนต์หลัก)", EXEC_TIMEOUT, cwd, auto=True, stop_event=stop_event)
         return say, err

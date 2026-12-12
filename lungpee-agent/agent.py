@@ -30,6 +30,7 @@ import re
 import threading
 import tkinter as tk
 
+import memory_rag
 import oc_runner
 import safety
 import settings as _settings
@@ -267,6 +268,11 @@ def _stream_feed(sentence):
 def stream_speak_piece(piece):
     if not _stream_speak["on"]:
         return
+    _ev = _current_stop["event"]
+    if _ev is not None and _ev.is_set():   # ผู้ใช้กดหยุดตอบระหว่างสตรีม: ทิ้งส่วนที่เหลือ ไม่ป้อนเสียงต่อ
+        _stream_speak["on"] = False
+        _stream_speak["buf"] = ""
+        return
     _stream_speak["buf"] += piece
     # Goal 2a: ประโยคแรกรอแค่ 15 ตัวอักษร (ลดจาก 60) เพื่อเริ่มพูดได้เร็วขึ้น
     min_len = 15 if _stream_speak["first_chunk"] else 60
@@ -288,6 +294,33 @@ def stream_speak_end():
         pipeline.finish()
     else:
         _ui(avatar.hide)   # ไม่มีอะไรถูกพูดเลย (เช่นโมเดลเรียก tool ตรงๆ ไม่พูดอะไรนำก่อน)
+
+
+# --- ปุ่ม "หยุดตอบ": เหตุการณ์ยกเลิกของคำถามที่กำลังทำอยู่ (ตั้งไว้ตอนเริ่ม handle_command ทุกครั้ง) ---
+_current_stop = {"event": None}
+
+
+def is_answering():
+    """ลุงพีกำลังตอบ/พูดอยู่ไหม — ใช้เปิดปุ่มหยุดตอบในหน้าพิมพ์ถาม"""
+    ev = _current_stop["event"]
+    return bool(pipeline.running or (ev is not None and not ev.is_set()))
+
+
+def stop_answering():
+    """หยุดลุงพีที่กำลังตอบอยู่: สั่งยกเลิกโมเดล (stop_event) + หยุดเสียงพูดทันที + ซ่อนอวตาร
+    คืน True ถ้ามีงานกำลังตอบอยู่จริง (ไม่มีอะไรทำอยู่ก็แค่เงียบ ๆ ไม่พูดแทรก)"""
+    ev = _current_stop["event"]
+    was = is_answering()
+    if ev is not None:
+        ev.set()
+    _stream_speak["on"] = False
+    _stream_speak["buf"] = ""
+    pipeline.stop()
+    _ui(avatar.hide)
+    log.info("ผู้ใช้สั่งหยุดตอบ (กำลังตอบอยู่เดิม=%s)", was)
+    if was:
+        _ui(lambda: text_popup.set_hint("หยุดตอบแล้วครับ ถามคำถามใหม่ได้เลย"))
+    return was
 
 
 def execute_tool(name, args):
@@ -359,24 +392,29 @@ def confirm_plan(plan_text, timeout_s=300):
     return bool(result["v"])
 
 
-def _oc_work(task):
-    """โหมด OC เต็มรูปแบบ: OC วางแผน (ยังไม่แตะอะไร) -> ลุงพีกดอนุมัติ -> OC รันจริงเบื้องหลัง"""
-    _ui(lambda: avatar.show("🤔 OC กำลังวางแผน..."))
-    speak("รับทราบครับ ผมให้ OC วางแผนงานนี้ก่อนนะครับ")
-    plan, err = oc_runner.propose_plan(task)
-    if not plan:
-        log.warning("OC วางแผนไม่สำเร็จ: %s", err)
-        speak(f"ขอโทษครับ OC วางแผนไม่สำเร็จ {err or ''}")
-        return f"OC วางแผนไม่สำเร็จ: {err or 'ไม่ทราบสาเหตุ'}"
-    log.info("แผนงานจาก OC: %s", plan[:600])
-    first = " ".join(plan.splitlines()[:2])[:220]
-    speak(f"แผนงานพร้อมแล้วครับ {first} รายละเอียดอยู่บนหน้าจอ กดทำเลยถ้าตกลง หรือไม่ทำเพื่อยกเลิกครับ")
-    if not confirm_plan(plan):
-        speak("ไม่ทำตามแผนนี้ครับ ยกเลิกแล้ว ไม่มีการเปลี่ยนแปลงใด ๆ")
-        return "ยกเลิกแผนงานของ OC (ผู้ใช้ไม่อนุมัติ)"
+def _oc_work(task, stop_ev=None):
+    """โหมด OC: ไม่ต้องวางแผน/รออนุมัติก่อน (ลุงพีสั่ง 12 ธ.ค. 2569 — ขั้นเสนอแผนช้า 139 วิโดยใช่เหตุ)
+    ทวนคำสั่งยืนยันเสียงเดียว แล้วให้ OC ลงมือทำตรง ๆ พร้อมบริบท RAG จากคำสั่งเก่าที่ใกล้เคียง
+    stop_ev = เหตุการณ์ยกเลิกจากปุ่มหยุดตอบ: ถ้าถูกตั้ง ให้เลิกเงียบ ๆ ห้ามพูดแทรกต่อ (ผู้ใช้กดหยุดเพราะไม่อยากฟังแล้ว)"""
+    def _cancelled():
+        return stop_ev is not None and stop_ev.is_set()
+
     _ui(lambda: avatar.show("🔧 OC กำลังทำงาน..."))
-    speak("รับทราบครับ เริ่มทำงานตามแผนเลยครับ")
-    result, err2 = oc_runner.execute_plan(task, plan)
+    speak(f"รับทราบครับ เรื่อง: {task}")
+    rag_ctx = ""
+    try:
+        rag_ctx = memory_rag.search_context(task)
+    except Exception:
+        log.warning("ค้น RAG ก่อนส่ง OC ไม่สำเร็จ — ทำงานต่อโดยไม่มีบริบทเก่า", exc_info=True)
+    plan_ctx = f"ผู้ใช้สั่งตรง ๆ ไม่ต้องวางแผน ให้ลงมือทำงานนี้เลย: {task}"
+    if rag_ctx:
+        plan_ctx += f"\n\n{rag_ctx}"
+    log.info("OC ลงมือตรง (ไม่วางแผนก่อน) task=%s rag=%d ตัวอักษร", task[:80], len(rag_ctx))
+    result, err2 = oc_runner.execute_plan(task, plan_ctx, stop_event=stop_ev)
+    if _cancelled():
+        log.info("ผู้ใช้กดหยุดตอบระหว่าง OC ทำงาน — หยุดแล้ว (งานที่ OC ทำไปแล้วบางส่วนย้อนไม่ได้)")
+        _ui(avatar.hide)
+        return "หยุดงาน OC แล้วครับ (ผู้ใช้สั่งหยุดตอบ)"
     if not result:
         log.warning("OC รันงานไม่สำเร็จ: %s", err2)
         speak(f"ขอโทษครับ งานไม่สำเร็จ {err2 or ''}")
@@ -387,6 +425,26 @@ def _oc_work(task):
 
 
 def handle_command(text):
+    """จุดเข้าทำงานทุกคำถาม: สร้างเหตุการณ์ยกเลิกเฉพาะงานนี้ให้ปุ่มหยุดตอบใช้ แล้วเคลียร์ทิ้งตอนจบเสมอ
+    จบแล้วบันทึกคำถาม+คำตอบลงกล่องแชทย้อนหลังในหน้าพิมพ์ (ทุกทางเข้า: พิมพ์/เสียง/API)"""
+    stop_ev = threading.Event()
+    _current_stop["event"] = stop_ev
+    try:
+        result = _handle_command_inner(text, stop_ev)
+    finally:
+        if _current_stop["event"] is stop_ev:
+            _current_stop["event"] = None
+    _pop = globals().get("text_popup")
+    if _pop is not None and result:
+        _ui(lambda: _pop.append_exchange(text, result))
+    try:   # บันทึกคำสั่งนี้ลงหน่วยจำ RAG ให้ค้นใช้ประโยชน์ในคำถามถัดไป (ทุกทางเข้า)
+        memory_rag.remember(text)
+    except Exception:
+        log.warning("บันทึกคำสั่งลงหน่วยจำ RAG ไม่สำเร็จ", exc_info=True)
+    return result
+
+
+def _handle_command_inner(text, stop_ev):
     log.info("คำถาม/คำสั่ง (raw): %s", text)
     if not st["model"] and not st.get("online_model"):   # ตอนเปิดเครื่อง Ollama อาจยังไม่ขึ้น/กำลังอัปเดต: ลองเชื่อมต่อใหม่ก่อน ไม่ต้องกดเมนูเอง
         log.info("ยังไม่ได้เชื่อมต่อโมเดล - ลองเชื่อมต่อใหม่")
@@ -415,7 +473,7 @@ def handle_command(text):
     text = normalize_command(text)
     log.info("คำถาม/คำสั่ง (normalized): %s", text)
 
-    # โหมด OC เต็มรูปแบบ: นำหน้าด้วย "oc ..." / "ให้ oc ทำ ..." หรือเปิดโหมดไว้จากเมนูถาด -> OC วางแผน รออนุมัติ แล้วค่อยรันจริง
+    # โหมด OC: นำหน้าด้วย "oc ..." / "ให้ oc ทำ ..." หรือเปิดโหมดไว้จากเมนูถาด -> ทวนคำสั่งแล้ว OC ลงมือตรง ไม่วางแผนก่อน
     oc_task = None
     for pfx in ("oc:", "oc ", "ใช้ oc ", "ให้ oc ทำ ", "ให้ oc ช่วยทำ "):
         if text.lower().startswith(pfx):
@@ -425,7 +483,7 @@ def handle_command(text):
         oc_task = text
     if oc_task:
         log.info("OC mode: %s", oc_task[:120])
-        return _oc_work(oc_task)
+        return _oc_work(oc_task, stop_ev)
 
     # Goal 3b — tool hint: ช่วยโมเดลเลือก tool ถูกต้อง (hint ไม่บันทึกใน history)
     hint = _get_tool_hint(text)
@@ -439,6 +497,16 @@ def handle_command(text):
         SYSTEM_PROMPT + f"\nข้อมูลที่ผู้ใช้ขอให้จำ: {notes}" if notes else SYSTEM_PROMPT
     )
 
+    # RAG: ค้นคำสั่ง/เรื่องเก่าที่บันทึกไว้ใกล้เคียงคำถามนี้ ฉีดเข้าบริบทก่อนส่งโมเดล
+    try:
+        rag_ctx = memory_rag.search_context(text)
+    except Exception:
+        log.warning("ค้น RAG ไม่สำเร็จ — ตอบโดยไม่มีบริบทเก่า", exc_info=True)
+        rag_ctx = ""
+    if rag_ctx:
+        system_prompt += "\n\n" + rag_ctx
+        log.info("RAG inject %d ตัวอักษร (คำถาม: %s)", len(rag_ctx), text[:60])
+
     _ui(lambda: avatar.show("🤔 กำลังคิด..."))
     st["history"].append({"role": "user", "content": text})
     messages = [{"role": "system", "content": system_prompt}] + st["history"][-MAX_HISTORY_TURNS * 2:]
@@ -451,9 +519,10 @@ def handle_command(text):
 
     for _ in range(MAX_TOOL_TURNS):
         buf = []
+        aborted = False
         stream_speak_begin()   # เริ่มพูดได้ทันทีตั้งแต่ประโยคแรกของรอบนี้
         try:
-            gen = stream_chat(use_model, messages, temperature=0.4, tools=TOOLS)
+            gen = stream_chat(use_model, messages, temperature=0.4, tools=TOOLS, stop_event=stop_ev)
             result = {"tool_calls": [], "stats": {}}
             while True:
                 try:
@@ -463,10 +532,25 @@ def handle_command(text):
                     break
                 buf.append(piece)
                 stream_speak_piece(piece)
+                if stop_ev.is_set():   # กดหยุดตอบกลางสตรีม: เลิกดึงข้อความต่อทันที (ไม่รอโมเดลจบ)
+                    aborted = True
+                    break
         except Exception:
-            log.exception("เรียกโมเดลผิดพลาด (model=%s)", use_model)
-            stream_speak_end()
-            speak("ขอโทษครับ เรียกโมเดลไม่สำเร็จ"); return "ขอโทษครับ เรียกโมเดลไม่สำเร็จ"
+            if stop_ev.is_set():
+                aborted = True
+            else:
+                log.exception("เรียกโมเดลผิดพลาด (model=%s)", use_model)
+                stream_speak_end()
+                speak("ขอโทษครับ เรียกโมเดลไม่สำเร็จ"); return "ขอโทษครับ เรียกโมเดลไม่สำเร็จ"
+        if aborted or stop_ev.is_set():
+            pipeline.stop()
+            _stream_speak["on"] = False
+            _stream_speak["buf"] = ""
+            _ui(avatar.hide)
+            if st["history"] and st["history"][-1] == {"role": "user", "content": text}:
+                st["history"].pop()   # เอาคำถามที่หยุดกลางคันออก ไม่ให้ประวัติค้างคำถามไม่มีคำตอบ
+            log.info("หยุดตอบกลางคันตามคำสั่งผู้ใช้ (%d ตัวอักษรที่ได้ก่อนหยุด)", len("".join(buf)))
+            return "หยุดตอบแล้วครับ"
         stream_speak_end()
 
         content = clean_output("".join(buf))
@@ -488,6 +572,11 @@ def handle_command(text):
         _ui(lambda: avatar.show("🔧 กำลังทำงาน..."))
         messages.append({"role": "assistant", "content": content, "tool_calls": tool_calls})
         for tc in tool_calls:
+            if stop_ev.is_set():   # กดหยุดตอบระหว่างทำงานเครื่องมือ: ไม่รันเครื่องมือถัดไป
+                pipeline.stop()
+                _ui(avatar.hide)
+                log.info("หยุดตอบก่อนรันเครื่องมือ %s", tc.get("function", {}).get("name", ""))
+                return "หยุดตอบแล้วครับ"
             fn_info = tc.get("function", {})
             name = fn_info.get("name", "")
             args = _parse_tool_args(fn_info.get("arguments"))
@@ -570,7 +659,8 @@ def main():
     root = tk.Tk()
     root.withdraw()
     avatar = AvatarWindow(root)
-    text_popup = TextInputPopup(root, ask_async, on_talk=voice.toggle, is_recording=lambda: voice.recording)
+    text_popup = TextInputPopup(root, ask_async, on_talk=voice.toggle, is_recording=lambda: voice.recording,
+                                on_stop=stop_answering, is_answering=is_answering)
     text_popup.show()   # ขึ้นค้างไว้ตลอดตั้งแต่เปิดโปรแกรม ไม่ต้องรอให้พูดไม่รู้เรื่องก่อนถึงจะเห็น
 
     def _apply_settings(applied):
@@ -613,9 +703,9 @@ def main():
     def on_oc_mode(icon, item):
         st["oc_mode"] = not st.get("oc_mode", False)
         _settings.save(st)
-        log.info("โหมด OC เต็มรูปแบบ: %s", "เปิด" if st["oc_mode"] else "ปิด")
-        msg = ("เปิดโหมด OC เต็มรูปแบบแล้วครับ งานที่สั่งต่อไป OC จะวางแผนและรอกดอนุมัติก่อนทำจริง"
-               if st["oc_mode"] else "ปิดโหมด OC เต็มรูปแบบแล้วครับ")
+        log.info("โหมด OC ลงมือตรง: %s", "เปิด" if st["oc_mode"] else "ปิด")
+        msg = ("เปิดโหมด OC ลงมือตรงแล้วครับ ทวนคำสั่งแล้ว OC ลงมือทำเลย ไม่ต้องวางแผนและรออนุมัติก่อน"
+               if st["oc_mode"] else "ปิดโหมด OC แล้วครับ กลับไปใช้โมเดลในเครื่อง")
         threading.Thread(target=lambda: speak(msg), daemon=True).start()
 
     def on_quit(icon, item):
@@ -646,7 +736,7 @@ def main():
         pystray.MenuItem("พูดคุยกับลุงพี (หรือกด Ctrl+Alt+L)", on_toggle),
         pystray.MenuItem("พิมพ์ถามแทน", on_type_instead),
         pystray.MenuItem("ตั้งค่า...", on_settings),
-        pystray.MenuItem("โหมด OC เต็มรูปแบบ (ต้องกดอนุมัติก่อน)", on_oc_mode, checked=lambda item: bool(st.get("oc_mode"))),
+        pystray.MenuItem("โหมด OC ลงมือตรง (ไม่ต้องวางแผนก่อน)", on_oc_mode, checked=lambda item: bool(st.get("oc_mode"))),
         pystray.MenuItem("เชื่อมต่อโมเดลใหม่", on_reconnect),
         pystray.MenuItem("โมเดล", pystray.Menu(model_items)),
         pystray.MenuItem("ออกจากโปรแกรม", on_quit),
