@@ -1,3 +1,12 @@
+﻿# ============================================================================
+# ProInventive Suite
+# Copyright (C) 2024-2569 ProInventive. All rights reserved.
+#
+# PROPRIETARY AND CONFIDENTIAL
+# Unauthorized use, copying, or distribution is prohibited.
+# Author: Peerapong (Lungpee) -- ProInventive -- giskku@gmail.com
+# ============================================================================
+
 import json
 import os
 import time
@@ -15,6 +24,15 @@ class ProjectStatus:
     audio_path: str | None = None
     video_path: str | None = None
     video_paths: dict | None = None
+    render_params: dict | None = None
+    voice_settings: dict | None = None
+    run_mode: str = "semi"
+    scenes: list | None = None
+    post: dict | None = None
+    characters: list | None = None
+    default_kind: str = "narrate"
+    review_reasons: list | None = None
+    clips_folder: str | None = None
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
     logs: list = field(default_factory=list, repr=False)
@@ -42,6 +60,15 @@ class ProjectStatus:
             "audio_path": self.audio_path,
             "video_path": self.video_path,
             "video_paths": self.video_paths,
+            "render_params": self.render_params,
+            "voice_settings": self.voice_settings,
+            "run_mode": self.run_mode,
+            "scenes": self.scenes,
+            "post": self.post,
+            "characters": self.characters,
+            "default_kind": self.default_kind,
+            "review_reasons": self.review_reasons,
+            "clips_folder": self.clips_folder,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -49,8 +76,10 @@ class ProjectStatus:
     def _save_to_disk(self):
         path = os.path.join("projects", self.project_id, "status.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
 
     @classmethod
     def from_dict(cls, d: dict) -> "ProjectStatus":
@@ -64,6 +93,15 @@ class ProjectStatus:
             audio_path=d.get("audio_path"),
             video_path=d.get("video_path"),
             video_paths=d.get("video_paths"),
+            render_params=d.get("render_params"),
+            voice_settings=d.get("voice_settings"),
+            run_mode=d.get("run_mode", "semi"),
+            scenes=d.get("scenes"),
+            post=d.get("post"),
+            characters=d.get("characters"),
+            default_kind=d.get("default_kind", "narrate"),
+            review_reasons=d.get("review_reasons"),
+            clips_folder=d.get("clips_folder"),
             created_at=d.get("created_at", 0),
             updated_at=d.get("updated_at", 0),
         )
