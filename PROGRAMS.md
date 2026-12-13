@@ -55,7 +55,7 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 | Free AI API Finder (ศูนย์รวม AI API ฟรี 87 ราย) | 1.1.0 | `LocalAI\free-ai-api` |
 | Copilot Agent Bridge (@bridge ใน VS Code · ต่อ AI ฟรีอัตโนมัติ · สั่งงาน ASC Studio · ตอบจากคลังความรู้) | 0.0.18 | `LocalAI\copilot-agent-bridge` |
 | ASCS Control (ascs-control · MCP ให้ Antigravity / OpenCode สั่งงาน ASC Studio แบบ @bridge · คลังความรู้ไม่เดา) | 1.0.1 | `LocalAI\ascs-control` |
-| PeeXlorer (โปรแกรมจัดการไฟล์ 2 บาน · แท็บหลายแท็บ · ธีมสี · Copy/Move ข้ามบาน · เซิร์ฟเวอร์ท้องถิ่น 127.0.0.1 ใช้ไฟล์จริงในเครื่อง ไม่เผยแพร่) | 1.1.0 | `LocalAI\aiSolar\PeeXlorer.html` (+ `PeeXlorer-server.js`/`PeeXlorer.bat`) |
+| PeeXlorer (โปรแกรมจัดการไฟล์ 2 บาน · แท็บหลายแท็บ · ธีมสี · Copy/Move ข้ามบาน · เซิร์ฟเวอร์ท้องถิ่น 127.0.0.1 ใช้ไฟล์จริง · หน้าต่างโปรแกรมเดี่ยว Edge --app/PWA ไม่เผยแพร่) | 1.2.0 | `LocalAI\aiSolar\PeeXlorer.html` (+ `PeeXlorer-server.js`/`PeeXlorer.bat`) |
 
 **3.2 repo แยก**
 
