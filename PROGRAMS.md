@@ -51,7 +51,7 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 | Battery & System Dashboard | 1.5.0 | `LocalAI\battery_info` |
 | GAS Monitor | 2.4.0 | `LocalAI\gas_monitor` |
 | RemoteAIR (รีโมทแอร์ Android/iOS) | 1.0.0 | `LocalAI\remoterAIR` |
-| YT Shorts Automation (คลิปอัตโนมัติ 3 โหมด · คิว · ภาพ AI · การ์ดตัวเลข · MCP โคลนเสียง yt-voice) | 2.5.0 | `LocalAI\yt` |
+| YT Shorts Automation (คลิปอัตโนมัติ 3 โหมด · คิว · ภาพ AI · การ์ดตัวเลข · MCP โคลนเสียง yt-voice) | 2.5.1 | `LocalAI\yt` |
 | Free AI API Finder (ศูนย์รวม AI API ฟรี 87 ราย) | 1.1.0 | `LocalAI\free-ai-api` |
 | Copilot Agent Bridge (@bridge ใน VS Code · ต่อ AI ฟรีอัตโนมัติ · สั่งงาน ASC Studio · ตอบจากคลังความรู้) | 0.0.18 | `LocalAI\copilot-agent-bridge` |
 | ASCS Control (ascs-control · MCP ให้ Antigravity / OpenCode สั่งงาน ASC Studio แบบ @bridge · คลังความรู้ไม่เดา) | 1.0.1 | `LocalAI\ascs-control` |
