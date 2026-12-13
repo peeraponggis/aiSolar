@@ -144,5 +144,50 @@
     "gemini_style": "noble, confident and warm, speaking with royal dignity",
     "gemini_sample_text": "เราคือเจ้าชายแห่งอาณาจักรนี้ เราสัญญาว่าจะปกป้องทุกคนด้วยหัวใจที่กล้าหาญและยุติธรรม",
     "notes": "เสียง Gemini ตัวละครเจ้าชายสำหรับเรื่องแก้วหน้าม้าและนิทานอื่น"
+  },
+  "nut_guide": {
+    "display_name": "นัท (ไกด์สงขลา)",
+    "base_voice": "female",
+    "rate": 0,
+    "pitch": 0,
+    "tone": "cheerful",
+    "clone_profile_id": "",
+    "clone_engine": "openvoice",
+    "tau": 0.3,
+    "engine": "gemini",
+    "gemini_voice": "Kore",
+    "gemini_style": "cheerful Thai local guide speaking in a Southern Thai Songkhla dialect, friendly and warm",
+    "gemini_sample_text": "สวัสดีค่ะทุกคน มื้อนี้พาล่องลงมาเที่ยวจังหวัดสงขลา พามาเบิ่งหาดสมิหลาและย่านเมืองเก่า ไกด์นัทพาเที่ยวเองจ้า",
+    "notes": "มรดกวัฒนธรรมถิ่นไทย ตอนสงขลา: ไกด์หญิงพูดสำเนียงใต้ (สงขลา) เป็นกันเอง"
+  },
+  "pierre_tourist": {
+    "display_name": "ปิแอร์ (นักท่องเที่ยวฝรั่งเศส)",
+    "base_voice": "male",
+    "rate": 0,
+    "pitch": 0,
+    "tone": "normal",
+    "clone_profile_id": "",
+    "clone_engine": "openvoice",
+    "tau": 0.3,
+    "engine": "gemini",
+    "gemini_voice": "Puck",
+    "gemini_style": "speaking French naturally with a warm French accent, impressed and delighted",
+    "gemini_sample_text": "C'est une ville magnifique. J'adore l'architecture ancienne et cette ambiance multiculturelle.",
+    "notes": "มรดกวัฒนธรรมถิ่นไทย ตอนสงขลา: นักท่องเที่ยวชายฝรั่งเศสพูดภาษาฝรั่งเศส"
+  },
+  "jieun_tourist": {
+    "display_name": "จีอึน (นักท่องเที่ยวเกาหลี)",
+    "base_voice": "female",
+    "rate": 0,
+    "pitch": 0,
+    "tone": "cheerful",
+    "clone_profile_id": "",
+    "clone_engine": "openvoice",
+    "tau": 0.3,
+    "engine": "gemini",
+    "gemini_voice": "Aoede",
+    "gemini_style": "speaking Korean naturally, bright and delighted",
+    "gemini_sample_text": "길거리 음식도 정말 맛있고, 전통과 현대가 어우러진 분위기가 너무 매력적이에요.",
+    "notes": "มรดกวัฒนธรรมถิ่นไทย ตอนสงขลา: นักท่องเที่ยวหญิงเกาหลีพูดภาษาเกาหลี"
   }
 }
