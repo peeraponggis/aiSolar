@@ -1,0 +1,46 @@
+{
+  "male_lead": {
+    "display_name": "ชาย (สมชาย)",
+    "base_voice": "male",
+    "rate": 0,
+    "pitch": 0,
+    "tone": "normal",
+    "clone_profile_id": "2798236b",
+    "clone_engine": "openvoice",
+    "tau": 0.3,
+    "notes": "โคลนจากโปรไฟล์ NiwatClone ในเครื่อง (เสียงอ้างอิง TTS นิวัตน์) ผ่าน OpenVoice; ปรับ clone_profile_id เป็นโปรไฟล์อื่นได้ด้วย yt_set_character_clone"
+  },
+  "female_lead": {
+    "display_name": "หญิง (สมหญิง)",
+    "base_voice": "female",
+    "rate": 0,
+    "pitch": 0,
+    "tone": "normal",
+    "clone_profile_id": "",
+    "clone_engine": "openvoice",
+    "tau": 0.3,
+    "notes": "เสียงเปรมวดีมาตรฐาน ยังไม่ผูกโคลน — ใส่ clone_profile_id เมื่อมีเสียงตัวละครหญิงที่ได้รับอนุญาตแล้ว"
+  },
+  "kaew_horse": {
+    "display_name": "แก้วหน้าม้า (ร่างม้า)",
+    "base_voice": "female",
+    "rate": 4,
+    "pitch": 3,
+    "tone": "energetic",
+    "clone_profile_id": "",
+    "clone_engine": "openvoice",
+    "tau": 0.3,
+    "notes": "ซุกซน พลังงานสูง: โทน energetic (+8% / +5Hz) บวกตัวละคร (+4% / +3Hz) = รวม +12% / +8Hz จากเปรมวดี"
+  },
+  "kaew_beauty": {
+    "display_name": "แก้วหน้าม้า (ร่างงาม)",
+    "base_voice": "female",
+    "rate": -12,
+    "pitch": -4,
+    "tone": "normal",
+    "clone_profile_id": "",
+    "clone_engine": "openvoice",
+    "tau": 0.3,
+    "notes": "สง่างาม นุ่ม ช้า: เปรมวดีช้าลง -12% โทนต่ำลง -4Hz (คนเดียวกับร่างม้าแต่บุคลิกสง่า)"
+  }
+}
