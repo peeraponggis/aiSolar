@@ -126,6 +126,8 @@ class GenerateRequest(BaseModel):
     clone_tau: int = 30
     media_durations: str = ""
     clone_engine: str = "openvoice"
+    dialogue_clone_a: str = ""
+    dialogue_clone_b: str = ""
     template_fields: str = ""
     run_mode: str = "semi"
     media_source: str = "pexels"
@@ -193,7 +195,9 @@ def _prepare_generation(req: GenerateRequest):
     cleng = clone_engine if clone_engine in valid_clone else "openvoice"
     vs = VoiceSettings(voice=voice, rate=rate, pitch=pitch, clone_voice_id=clone_voice_id,
                        tone=tone_val, tone_preset=tone_preset, clone_tau=tau_val,
-                       clone_engine=cleng)
+                       clone_engine=cleng,
+                       dialogue_clone_a=req.dialogue_clone_a or "",
+                       dialogue_clone_b=req.dialogue_clone_b or "")
     if aspect_ratio == "both":
         ratios = ["9:16", "16:9"]
     elif aspect_ratio in ("9:16", "16:9"):

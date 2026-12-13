@@ -501,6 +501,95 @@ def parse_dialogue(script: str) -> list[dict]:
     return lines
 
 
+async def _apply_dialogue_clones(project_id: str, narration: str, items: list[dict],
+                                 clip_paths: list[str], dialogue_clones: dict,
+                                 log: Callable | None = None) -> str:
+    """โคลนแยกเสียงรายบรรทัดในโหมดสนทนา (A/B คนละโปรไฟล์/เอนจินได้)
+
+    สร้างจากคลิปเสียงรายบรรทัดที่ synth ไว้แล้ว (OpenVoice แปลงจากไฟล์บรรทัดนั้น
+    หรือ F5 สังเคราะห์ตรงจากข้อความ) แล้วแปะทับลงไฟล์รวมในช่วงเวลาของบรรทัดนั้น
+    เป๊ะ ๆ ด้วยวิธีเดียวกับ _apply_scene_voices — timings.json จึงไม่ต้องแก้
+    บรรทัดที่โคลนล้มเหลวจะคงเสียง TTS พื้นฐานไว้และแจ้งเตือน ไม่ล้มทั้งเรื่อง"""
+    import json as _json
+    out_dir = os.path.join("projects", project_id, "audio")
+    timings_path = os.path.join(out_dir, "timings.json")
+    try:
+        with open(timings_path, encoding="utf-8") as f:
+            timing = _json.load(f)
+    except (OSError, ValueError):
+        return narration
+    if len(timing) != len(items):
+        return narration
+    replacements = load_replacements()
+    work_dir = os.path.join(out_dir, "dialogue_clone_segments")
+    os.makedirs(work_dir, exist_ok=True)
+    try:
+        from scripts.voice_clone import clone_voice, get_reference_path
+        base_pcm = _decode_pcm(narration)
+        total_samples = len(base_pcm) // 2
+        out_pcm = bytearray(base_pcm)
+        changed = False
+        for idx, it in enumerate(items):
+            spec = (dialogue_clones or {}).get(it.get("speaker") or "")
+            if not spec:
+                continue
+            clone_id = (spec.get("clone_voice_id") or "").strip()
+            if not clone_id:
+                continue
+            ref = get_reference_path(clone_id)
+            if not ref:
+                if log:
+                    log(f"โคลนบรรทัดที่ {idx + 1}: โปรไฟล์ {clone_id} ไม่มีไฟล์เสียงอ้างอิง — ใช้เสียงเดิม", "warning")
+                continue
+            engine = (spec.get("clone_engine") or "openvoice").strip().lower()
+            tau = float(spec.get("tau") or 0.3)
+            text = apply_replacements(it["text"], replacements)
+            t0, t1 = float(timing[idx].get("start", 0)), float(timing[idx].get("end", 0))
+            if t1 <= t0:
+                continue
+            seg_out = os.path.join(work_dir, f"line_{idx:03d}.wav")
+            try:
+                if engine == "f5-tts-thai":
+                    from scripts.f5_clone import clone_with_f5, is_f5_available
+                    if not is_f5_available():
+                        raise RuntimeError("F5-TTS-THAI ไม่พร้อมใช้งาน")
+                    await clone_with_f5(text, ref, seg_out)
+                else:
+                    base_wav = os.path.join(work_dir, f"line_{idx:03d}_base.wav")
+                    r = subprocess.run([FFMPEG, "-y", "-v", "error", "-i", clip_paths[idx],
+                                        "-ar", "48000", "-ac", "1", "-acodec", "pcm_s16le", base_wav],
+                                       capture_output=True, timeout=120)
+                    if r.returncode != 0:
+                        raise RuntimeError("แปลงไฟล์เสียงบรรทัดเป็น wav ไม่สำเร็จ")
+                    if not await clone_voice(base_wav, ref, seg_out, tau=tau):
+                        raise RuntimeError("OpenVoice clone failed")
+                await asyncio.to_thread(_polish_audio, seg_out)
+                seg_pcm = _decode_pcm(seg_out)
+                need = int((t1 - t0) * SAMPLE_RATE) * 2
+                seg_pcm = (seg_pcm + b"\x00" * max(0, need - len(seg_pcm)))[:need]
+                s_idx = int(t0 * SAMPLE_RATE) * 2
+                e_idx = min(total_samples * 2, s_idx + need)
+                if 0 <= s_idx < e_idx <= len(out_pcm):
+                    out_pcm[s_idx:e_idx] = seg_pcm[: e_idx - s_idx]
+                    changed = True
+                    if log:
+                        log(f"โคลนเสียงบรรทัดที่ {idx + 1} (ผู้พูด {it.get('speaker')}) ด้วย {engine} สำเร็จ")
+            except Exception as e:
+                if log:
+                    log(f"โคลนบรรทัดที่ {idx + 1} ไม่สำเร็จ — ใช้เสียงเดิม: {str(e)[:160]}", "warning")
+                continue
+        if changed:
+            tmp_wav = narration + ".dlgclone.wav"
+            import wave as _wave
+            with _wave.open(tmp_wav, "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(SAMPLE_RATE)
+                w.writeframes(bytes(out_pcm))
+            os.replace(tmp_wav, narration)
+        return narration
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
 async def generate_audio(
     project_id: str,
     script: str,
@@ -517,6 +606,7 @@ async def generate_audio(
     log: Callable | None = None,
     report: dict | None = None,
     scene_voices: dict | None = None,
+    dialogue_clones: dict | None = None,
 ) -> str:
     """Returns path to audio/narration.wav and writes audio/timings.json
     (one entry per spoken sentence/line) for subtitle timing.
@@ -609,9 +699,15 @@ async def generate_audio(
     base_wav = os.path.join(out_dir, "base_tts.wav") if clone_voice_id else narration
     durations = await asyncio.to_thread(_concat_with_gaps, clip_paths, gap, base_wav)
     _write_timings(timings_path, items, durations, gap, seg_words)
+
+    # โหมดสนทนา: โคลนแยกเสียงรายบรรทัดตามผู้พูด (A/B) ก่อนลบไฟล์บรรทัด
+    # (OpenVoice ต้องใช้ไฟล์บรรทัดนั้นเป็นฐาน) — ถ้าตั้งค่านี้ จะไม่โคลนทั้งไฟล์ทับอีก
+    if mode == "dialogue" and dialogue_clones:
+        narration = await _apply_dialogue_clones(project_id, narration, items, clip_paths,
+                                                 dialogue_clones, log=log)
     shutil.rmtree(seg_dir, ignore_errors=True)
 
-    if clone_voice_id:
+    if clone_voice_id and not (mode == "dialogue" and dialogue_clones):
         from scripts.voice_clone import clone_voice, get_reference_path
         ref_path = get_reference_path(clone_voice_id)
         cloned = False

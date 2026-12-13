@@ -42,6 +42,8 @@ class VoiceSettings:
     tone_preset: dict | None = None
     clone_tau: float = 0.3
     clone_engine: str = "openvoice"
+    dialogue_clone_a: str = ""
+    dialogue_clone_b: str = ""
 
 
 def _cleanup_intermediates(project_id: str):
@@ -252,6 +254,15 @@ class Orchestrator:
                      scene_voices: dict | None = None) -> str:
         status.log(f"สร้างเสียง ({self._voice_desc(vs, clone_name)})...")
         status.update("generating_audio", 50)
+        dialogue_clones = None
+        if mode == "dialogue" and (vs.dialogue_clone_a or vs.dialogue_clone_b):
+            dialogue_clones = {}
+            if vs.dialogue_clone_a:
+                dialogue_clones["A"] = {"clone_voice_id": vs.dialogue_clone_a,
+                                        "clone_engine": vs.clone_engine, "tau": vs.clone_tau}
+            if vs.dialogue_clone_b:
+                dialogue_clones["B"] = {"clone_voice_id": vs.dialogue_clone_b,
+                                        "clone_engine": vs.clone_engine, "tau": vs.clone_tau}
         audio_path = await generate_audio(
             project_id, script,
             voice=vs.voice, rate=vs.rate, pitch=vs.pitch,
@@ -261,6 +272,7 @@ class Orchestrator:
             clone_tau=vs.clone_tau,
             clone_engine=vs.clone_engine,
             log=status.log, report=report, scene_voices=scene_voices,
+            dialogue_clones=dialogue_clones,
         )
         status.log("ได้เสียงแล้ว", "success")
         status.update("audio_done", 70, audio_path=audio_path)

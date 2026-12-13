@@ -249,12 +249,15 @@ function selectMode(mode) {
     b.classList.toggle("active", b.dataset.mode === mode);
   });
   const voiceBRow = document.getElementById("dialogueVoiceRow");
+  const cloneRow = document.getElementById("dialogueCloneRow");
   const scriptInput = document.getElementById("customScriptInput");
   if (mode === "dialogue") {
     voiceBRow.classList.remove("hidden");
+    if (cloneRow) cloneRow.classList.remove("hidden");
     scriptInput.placeholder = "B: ทำไม Ollama ถึงเปลี่ยนเกม?\nA: เพราะรัน AI ฟรีบนเครื่องตัวเอง\nB: แล้วมันเร็วแค่ไหน?\nA: 39 โทเค็นต่อวินาที ออฟไลน์ได้ด้วย";
   } else {
     voiceBRow.classList.add("hidden");
+    if (cloneRow) cloneRow.classList.add("hidden");
     scriptInput.placeholder = "ใส่สคริปต์ที่ต้องการ (ไม่บังคับ)";
   }
 }
@@ -1184,6 +1187,8 @@ function _generateSettings(topic) {
     aspect_ratio: selectedAspectRatios.length > 1 ? "both" : selectedAspectRatios[0],
     mode: selectedMode,
     voice_b: selectedMode === "dialogue" ? selectedVoiceB : "",
+    dialogue_clone_a: selectedMode === "dialogue" ? (document.getElementById("dialogueCloneA")?.value || "") : "",
+    dialogue_clone_b: selectedMode === "dialogue" ? (document.getElementById("dialogueCloneB")?.value || "") : "",
     tone: selectedTone,
     duration_preset: selectedDuration,
     clone_tau: document.getElementById("tauSlider").value,
@@ -1853,6 +1858,8 @@ function _collectFormState() {
     voiceB: selectedVoiceB,
     duration: selectedDuration,
     cloneVoiceId: cloneVoiceId,
+    dialogueCloneA: document.getElementById("dialogueCloneA")?.value || "",
+    dialogueCloneB: document.getElementById("dialogueCloneB")?.value || "",
     cloneTau: document.getElementById("tauSlider").value,
     toneVar: selectedTone === "custom" ? document.getElementById("customToneVar").value : 0,
     toneRate: selectedTone === "custom" ? document.getElementById("customToneRate").value : 0,
@@ -1903,6 +1910,10 @@ function _restoreFormState(d) {
   const hasVoice = [...cloneSel.options].some((o) => o.value === (d.cloneVoiceId || ""));
   cloneSel.value = hasVoice ? (d.cloneVoiceId || "") : "";
   selectCloneVoice(cloneSel.value);
+  for (const [dlgId, dlgVal] of [["dialogueCloneA", d.dialogueCloneA], ["dialogueCloneB", d.dialogueCloneB]]) {
+    const dlgSel = document.getElementById(dlgId);
+    if (dlgSel) dlgSel.value = [...dlgSel.options].some((o) => o.value === (dlgVal || "")) ? (dlgVal || "") : "";
+  }
   document.getElementById("overlayTextInput").value = d.overlayText || "";
   const fontSel = document.getElementById("overlayFont");
   fontSel.value = [...fontSel.options].some((o) => o.value === d.overlayFont) ? d.overlayFont : "sarabun";
@@ -2111,6 +2122,21 @@ async function loadVoiceProfiles() {
       sel.appendChild(opt);
     }
     if (current) sel.value = current;
+    // ตัวเลือกโคลนแยกผู้พูด A/B ในโหมดสนทนา (ใช้รายการโปรไฟล์ชุดเดียวกัน)
+    for (const dlgId of ["dialogueCloneA", "dialogueCloneB"]) {
+      const dlgSel = document.getElementById(dlgId);
+      if (!dlgSel) continue;
+      const dlgCurrent = dlgSel.value;
+      const label = dlgId.endsWith("A") ? "A" : "B";
+      dlgSel.innerHTML = `<option value="">${label}: ไม่โคลน (เสียงปกติ)</option>`;
+      for (const v of voices) {
+        const opt = document.createElement("option");
+        opt.value = v.id;
+        opt.textContent = `${v.name} (${v.duration}s)`;
+        dlgSel.appendChild(opt);
+      }
+      if (dlgCurrent) dlgSel.value = dlgCurrent;
+    }
     document.querySelectorAll(".compare-open-btn").forEach((b) => b.classList.toggle("hidden", !voices.length));
   } catch {}
 }
