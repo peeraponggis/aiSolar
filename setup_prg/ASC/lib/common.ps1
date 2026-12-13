@@ -133,6 +133,7 @@ function Sync-Installers {
     @{ pat = 'HomeGuard-Setup-*.exe';   src = "$($P.hg.dir)\dist\HomeGuard-Setup.exe";                    name = "HomeGuard-Setup-$(Ver 'hg').exe"; rar = $true }
     @{ pat = 'LocalTranslator-setup-*.zip'; src = "$($P.tr.dir)\LocalTranslator-setup.zip";                name = "LocalTranslator-setup-$(Ver 'tr').zip" }   # ชุดแจกจ่าย (ไม่มีพูดถามด้วยเสียง)
     @{ pat = 'LocalTranslator-full-*.zip';  src = "$($P.tr.dir)\LocalTranslator-full.zip";                 name = "LocalTranslator-full-$(Ver 'tr').zip" }    # ชุดเต็ม
+    @{ pat = 'MeetingSecretary-*.exe';      src = "$LocalAI\teamchat\tools\meeting_secretary\dist\meeting-secretary.exe"; name = 'MeetingSecretary-1.0.0.exe'; rar = $true }   # โปรแกรมเลขาที่ประชุม (TeamChat 0.3.0 · ส่งให้เครื่องเลขา)
   )
   $out = @()
   foreach ($k in $kinds) {

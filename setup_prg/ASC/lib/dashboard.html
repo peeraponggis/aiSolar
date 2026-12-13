@@ -116,7 +116,7 @@ function render(){
     const g=/ไม่อยู่ใน git/.test(p.git)?b('acc',p.git):p.dirty?b('warn',p.git):b('ok',p.git);
     return `<tr><td><b>${esc(p.name)}</b>${p.url?`<br><a href="${esc(p.url)}" target="_blank" style="font-size:12px">${esc(p.url.replace('https://',''))}</a>`:''}</td><td><b>${esc(p.ver)}</b></td><td>${g}</td><td>${hv}</td><td><button class="btn" onclick="run('${act}')">▶ ${act}</button></td></tr>`}).join('');
   const i=S.installer;
-  const KIND={'ASC-Studio-Setup-*.exe':['ASC Studio Setup','01 ข้อ 3'],'ASCA-Setup-*.exe':['ASC Architect Setup','02 ข้อ 2'],'HomeGuard-Setup-*.exe':['HomeGuard Setup','09 ข้อ 1'],'LocalTranslator-setup-*.zip':['Local Translator ชุดแจกจ่าย','05 ข้อ 1'],'LocalTranslator-full-*.zip':['Local Translator ชุดเต็ม','05 ข้อ 1']};
+  const KIND={'ASC-Studio-Setup-*.exe':['ASC Studio Setup','01 ข้อ 3'],'ASCA-Setup-*.exe':['ASC Architect Setup','02 ข้อ 2'],'HomeGuard-Setup-*.exe':['HomeGuard Setup','09 ข้อ 1'],'LocalTranslator-setup-*.zip':['Local Translator ชุดแจกจ่าย','05 ข้อ 1'],'LocalTranslator-full-*.zip':['Local Translator ชุดเต็ม','05 ข้อ 1'],'MeetingSecretary-*.exe':['เลขาที่ประชุม (TeamChat)','Sync-Installers หลัง build exe']};
   const rows=Object.keys(KIND).map(k=>{const f=(S.installers||[]).find(x=>x.kind===k);const [label,how]=KIND[k];
     return `<tr><th>${label}</th><td>${f?`<b>${esc(f.dst.split('\\').pop())}</b> · ${f.mb} MB · ${esc(f.when)}<br><span class="path">พกไป: ${esc(f.dst)}</span><br><span class="path">ต้นทาง: ${esc(f.src)}</span>`:b('bad','ยังไม่มี — กด '+how)}</td></tr>`}).join('');
   document.getElementById('inst').innerHTML=rows+`
