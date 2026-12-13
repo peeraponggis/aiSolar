@@ -115,6 +115,19 @@ async def _synth_line(spec: dict, text: str, out_wav: str) -> dict:
         if not ref_path:
             notes.append(f"โปรไฟล์โคลน {clone_id} ไม่มีไฟล์เสียงอ้างอิงที่ใช้งานได้ — ใช้เสียงพื้นฐานแทน")
 
+    # Gemini 3.8 TTS: ตัวละครที่ engine=gemini ใช้เสียงสตูดิโอ + style ตามคู่มือ
+    if (spec.get("engine") or "").strip().lower() == "gemini" and spec.get("gemini_voice"):
+        try:
+            import gemini_tts
+            wav_bytes = await asyncio.to_thread(
+                gemini_tts.generate_speech_wav, processed, spec["gemini_voice"], spec.get("gemini_style"))
+            Path(out_wav).write_bytes(wav_bytes)
+            await asyncio.to_thread(_polish_audio, out_wav)
+            return {"engine_used": "gemini-3.8-flash-tts", "voice": spec["gemini_voice"],
+                    "style": spec.get("gemini_style"), "rate": rate_s, "pitch": pitch_s, "notes": notes}
+        except Exception as e:  # noqa: BLE001 - ถอยไปเส้นทางเดิมของตัวละครนั้น
+            notes.append(f"Gemini TTS ไม่สำเร็จ ({str(e)[:200]}) — ใช้เส้นทางเดิมต่อ")
+
     # F5: สังเคราะห์ตรงจากข้อความด้วยเสียงอ้างอิง
     if clone_id and ref_path and engine == "f5-tts-thai":
         from scripts.f5_clone import clone_with_f5, is_f5_available
@@ -288,6 +301,56 @@ def re_safe(name: str) -> str:
     return "".join(c if (c.isalnum() or c in "-_") else "-" for c in str(name)).strip("-") or "kaew-voice"
 
 
+def tool_list_gemini_voices() -> dict:
+    from scripts.voice_clone import get_reference_path, list_voice_profiles
+    chars = _load_characters()
+    by_char = {}
+    for p in list_voice_profiles():
+        if p.get("character_id"):
+            by_char[p["character_id"]] = p
+    lib_env = os.environ.get("GEMINI_VOICE_LIBRARY")
+    if lib_env:
+        lib_dir = Path(lib_env)
+    elif Path(r"F:\F_Download\2d_cartoons\voice_library").parent.exists():
+        lib_dir = Path(r"F:\F_Download\2d_cartoons\voice_library")
+    else:
+        lib_dir = YT_BASE / "projects" / "kaew-voice" / "gemini_library"
+    out = []
+    for cid, spec in chars.items():
+        if not spec.get("gemini_voice"):
+            continue
+        sample = lib_dir / f"{cid}.wav"
+        prof = by_char.get(cid)
+        out.append({
+            "character_id": cid, "display_name": spec.get("display_name", cid),
+            "gemini_voice": spec["gemini_voice"], "gemini_style": spec.get("gemini_style"),
+            "primary_engine": spec.get("engine") or "edge/clone",
+            "sample_path": str(sample) if sample.exists() else None,
+            "sample_duration_sec": _duration(str(sample)) if sample.exists() else 0.0,
+            "yt_profile_id": prof["id"] if prof else None,
+            "yt_profile_usable": bool(prof and get_reference_path(prof["id"])),
+        })
+    return {"characters": out, "count": len(out), "library_dir": str(lib_dir)}
+
+
+async def tool_gemini_speak(a: dict) -> dict:
+    cid = (a.get("character_id") or "").strip()
+    text = a.get("text") or ""
+    chars = _load_characters()
+    if cid not in chars:
+        raise ValueError(f"ไม่พบตัวละคร {cid!r} (มี: {', '.join(chars)})")
+    if not chars[cid].get("gemini_voice"):
+        raise ValueError(f"ตัวละคร {cid} ยังไม่มี gemini_voice ใน characters.json")
+    if not text.strip():
+        raise ValueError("กรุณาระบุ text")
+    spec = dict(chars[cid])
+    spec["engine"] = "gemini"
+    out = OUT_ROOT / "gemini" / f"{cid}_{time.strftime('%Y%m%d_%H%M%S')}.wav"
+    r = await _synth_line(spec, text, str(out))
+    return {"character_id": cid, "display_name": spec.get("display_name", cid),
+            "text": text, "path": str(out), "duration_sec": _duration(str(out)), **r}
+
+
 TOOLS = [
     {"name": "yt_list_engines", "description": "ดูสถานะเอนจินเสียงของ YT (OpenVoice V2 / F5-TTS-THAI พร้อมใช้ไหม) และเสียงพื้นฐาน edge-tts ที่มี",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -311,6 +374,11 @@ TOOLS = [
          "lines": {"type": "array", "items": {"type": "object", "required": ["character", "text"], "properties": {
              "character": {"type": "string"}, "text": {"type": "string"}}}},
          "project_name": {"type": "string"}, "gap": {"type": "number"}}}},
+    {"name": "yt_list_gemini_voices", "description": "รายการเสียงตัวละคร Gemini 3.8 TTS ที่มีในเครื่อง (เสียงสตูดิโอ+สไตล์ต่อตัวละคร, ไฟล์ตัวอย่างในห้องสมุดเครื่อง และโปรไฟล์ใน YT)",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "yt_gemini_speak", "description": "สร้างเสียงหนึ่งประโยคด้วยเสียงตัวละคร Gemini 3.8 TTS (ใช้ gemini_voice + gemini_style ของตัวละครนั้นตามคู่มือ: บทพูดล้วนแยกจากสไตล์)",
+     "inputSchema": {"type": "object", "required": ["character_id", "text"], "properties": {
+         "character_id": {"type": "string"}, "text": {"type": "string"}}}},
 ]
 
 _HANDLERS = {
@@ -321,6 +389,8 @@ _HANDLERS = {
     "yt_preview_character_voice": lambda a: tool_preview_character_voice(a),
     "yt_clone_audio": lambda a: tool_clone_audio(a),
     "yt_generate_dialogue": lambda a: tool_generate_dialogue(a),
+    "yt_list_gemini_voices": lambda a: tool_list_gemini_voices(),
+    "yt_gemini_speak": lambda a: tool_gemini_speak(a),
 }
 
 
