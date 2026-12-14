@@ -112,3 +112,6 @@ training/
 bank_data_sheet/_old_v3.1/
 bank_data_sheet/_proposal/
 bank_data_sheet/_test_3.4/datasheet_ต้นทาง/
+
+# OC session memory: ความจำรายเครื่อง (laptop/home แยกกัน) ห้ามขึ้น git — โดย ลุงพี 14 ธ.ค. 2569
+notify/oc-session-memory.md
