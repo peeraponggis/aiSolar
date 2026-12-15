@@ -55,7 +55,7 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 | Free AI API Finder (ศูนย์รวม AI API ฟรี 87 ราย) | 1.1.0 | `LocalAI\free-ai-api` |
 | Copilot Agent Bridge (@bridge ใน VS Code · ต่อ AI ฟรีอัตโนมัติ · สั่งงาน ASC Studio · ตอบจากคลังความรู้) | 0.0.18 | `LocalAI\copilot-agent-bridge` |
 | ASCS Control (ascs-control · MCP ให้ Antigravity / OpenCode สั่งงาน ASC Studio แบบ @bridge · คลังความรู้ไม่เดา) | 1.0.1 | `LocalAI\ascs-control` |
-| PeeXlorer (โปรแกรมจัดการไฟล์ 2 บานเต็มจอ · แท็บหลายแท็บ · ธีมสี · Copy/Move ข้ามบาน · ต้นไม้ Explorer + โฟลเดอร์หลักครบ · รูปย่อภาพ/คลิป · Ribbon/Menubar/เมนูคลิกขวาใช้งานจริงทุกปุ่ม · ถังรีไซเคิลแบบ Explorer · ป้ายดำแจ้งข้อผิดพลาด+ลองใหม่ · หน้าต่างเดียวปิดเซิร์ฟเวอร์ตาม · เซิร์ฟเวอร์ท้องถิ่น 127.0.0.1 ไม่เผยแพร่) | 1.5.2 | `LocalAI\aiSolar\PeeXlorer.html` (+ `PeeXlorer-server.js`/`PeeXlorer.bat`, `PeeXlorer-launch.ps1`, `open-with-peexlorer.ps1`) |
+| PeeXlorer (โปรแกรมจัดการไฟล์ 2 บานเต็มจอ · แท็บหลายแท็บ · ธีมสี · Copy/Move ข้ามบาน · ต้นไม้ Explorer + โฟลเดอร์หลักครบ · รูปย่อภาพ/คลิป · Ribbon/Menubar/เมนูคลิกขวาใช้งานจริงทุกปุ่ม · ถังรีไซเคิลแบบ Explorer · ป้ายดำแจ้งข้อผิดพลาด+ลองใหม่ · หน้าต่างเดียวปิดเซิร์ฟเวอร์ตาม · เซิร์ฟเวอร์ท้องถิ่น 127.0.0.1 ไม่เผยแพร่) | 1.5.3 | `LocalAI\aiSolar\PeeXlorer.html` (+ `PeeXlorer-server.js`/`PeeXlorer.bat`, `PeeXlorer-launch.ps1`, `open-with-peexlorer.ps1`) |
 
 **3.2 repo แยก**
 
