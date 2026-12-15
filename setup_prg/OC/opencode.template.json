@@ -1,0 +1,256 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "gw-openrouter": {
+      "name": "OpenRouter ฟรี (ผ่าน Lungpee AI Gateway)",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:11435/api/hub/openrouter/v1",
+        "apiKey": "gateway"
+      },
+      "models": {
+        "meta/muse-ember-1.1:free": {
+          "name": "Muse Ember 1.1 (ฟรี)"
+        },
+        "nvidia/nemotron-3.5-lightning:free": {
+          "name": "Nemotron 3.5 Lightning (ฟรี · เร็ว)"
+        },
+        "nvidia/nemotron-3-ultra-550b-a55b:free": {
+          "name": "Nemotron 3 Ultra 550B (ฟรี · ช้า)"
+        },
+        "google/gemma-4-31b-it:free": {
+          "name": "Gemma 4 31B (ฟรี)"
+        }
+      }
+    },
+    "requesty-free": {
+      "name": "Requesty (ฟรี 200 req/วัน)",
+      "env": [
+        "REQUESTY_API_KEY"
+      ],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://router.eu.requesty.ai/v1",
+        "apiKey": "{env:REQUESTY_API_KEY}"
+      },
+      "models": {
+        "nvidia/nemotron-3.5-lightning-30b-a3b:free": {
+          "name": "Nemotron 3.5 Lightning 30B (ฟรี · เร็ว)",
+          "modelID": "nvidia/nemotron-3.5-lightning-30b-a3b"
+        },
+        "nvidia/nemotron-3-ultra-550b-a55b:free": {
+          "name": "Nemotron 3 Ultra 550B (ฟรี · ช้า)",
+          "modelID": "nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "google/gemma-4-31b-it:free": {
+          "name": "Gemma 4 31B (ฟรี)",
+          "modelID": "google/gemma-4-31b-it"
+        }
+      }
+    },
+    "cf-workers-free": {
+      "name": "Cloudflare Workers AI (ฟรี 10,000 Neurons/วัน)",
+      "env": [
+        "CLOUDFLARE_API_TOKEN"
+      ],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1",
+        "apiKey": "{env:CLOUDFLARE_API_TOKEN}"
+      },
+      "models": {
+        "@cf/zai-org/glm-4.7-flash:free": {
+          "name": "GLM 4.7 Flash (ฟรี · ประหยัด Neurons)",
+          "modelID": "@cf/zai-org/glm-4.7-flash"
+        },
+        "@cf/openai/gpt-oss-20b:free": {
+          "name": "GPT-OSS 20B (ฟรี)",
+          "modelID": "@cf/openai/gpt-oss-20b"
+        },
+        "@cf/google/gemma-4-26b-a4b-it:free": {
+          "name": "Gemma 4 26B A4B (ฟรี)",
+          "modelID": "@cf/google/gemma-4-26b-a4b-it"
+        }
+      }
+    },
+    "openrouter": {
+      "models": {
+        "meta/muse-ember": {
+          "disabled": true
+        },
+        "deepseek/deepseek-v4-flash": {
+          "disabled": true
+        }
+      }
+    },
+    "nvidia-free": {
+      "name": "NVIDIA NIM (ฟรีทดลอง)",
+      "env": [
+        "NVIDIA_API_KEY"
+      ],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://integrate.api.nvidia.com/v1",
+        "apiKey": "{env:NVIDIA_API_KEY}"
+      },
+      "models": {
+        "nvidia/nemotron-3-ultra-550b-a55b:free": {
+          "name": "Nemotron 3 Ultra 550B (NVIDIA ฟรี)",
+          "modelID": "nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "nvidia/nemotron-3.5-lightning-30b-a3b:free": {
+          "name": "Nemotron 3.5 Lightning (NVIDIA ฟรี)",
+          "modelID": "nvidia/nemotron-3.5-lightning-30b-a3b"
+        },
+        "z-ai/glm-5.3-flash:free": {
+          "name": "GLM 5.3 Flash (NVIDIA ฟรี)",
+          "modelID": "z-ai/glm-5.3-flash"
+        },
+        "mistralai/mistral-large-4-1t-a52b:free": {
+          "name": "Mistral Large (NVIDIA ฟรี)",
+          "modelID": "mistralai/mistral-large-4-1t-a52b"
+        },
+        "minimaxai/minimax-m3.1-flash:free": {
+          "name": "MiniMax M3.1 Flash (NVIDIA ฟรี)",
+          "modelID": "minimaxai/minimax-m3.1-flash"
+        },
+        "poolside/laguna-xs-2.1:free": {
+          "name": "Laguna XS (NVIDIA ฟรี)",
+          "modelID": "poolside/laguna-xs-2.1"
+        },
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+          "name": "Nemotron Nano Omni Reasoning (NVIDIA ฟรี)",
+          "modelID": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+        },
+        "nvidia/nemotron-3.5-super-vl-120b-a12b:free": {
+          "name": "Nemotron 3.5 Super VL (NVIDIA ฟรี)",
+          "modelID": "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        },
+        "stepfun-ai/step-5-preview:free": {
+          "name": "Step 5 Preview (NVIDIA ฟรี)",
+          "modelID": "stepfun-ai/step-5-preview"
+        },
+        "thinkingmachines/inkling-2-mini:free": {
+          "name": "Inkling 2 Mini (NVIDIA ฟรี)",
+          "modelID": "thinkingmachines/inkling-2-mini"
+        },
+        "thinkingmachines/inkling-2-small:free": {
+          "name": "Inkling 2 Small (NVIDIA ฟรี)",
+          "modelID": "thinkingmachines/inkling-2-small"
+        }
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "ascs": {
+        "type": "local",
+        "command": [
+          "node",
+          "{{LOCALAI_DRIVE}}:\\LocalAI\\aiSolar\\ASC Studio\\dist-mcp\\ascs-mcp.mjs"
+        ],
+        "cwd": "F:\\LocalAI\\aiSolar\\ASC Studio",
+        "environment": {
+          "ASCS_OUT_DIR": "out"
+        },
+        "protocol": "legacy"
+      },
+      "ascs-control": {
+        "type": "local",
+        "command": [
+          "node",
+          "{{LOCALAI_DRIVE}}:\\LocalAI\\ascs-control\\src\\index.mjs"
+        ],
+        "protocol": "legacy"
+      }
+    },
+    "pi-control": {
+      "type": "local",
+      "command": [
+        "node",
+        "F:/enterprise/picode/pi-system/pi-control/src/index.mjs"
+      ],
+      "enabled": true
+    }
+  },
+  "instructions": [
+    "{{LOCALAI_DRIVE}}:/enterprise/picode/pi-system/pi-control/pi-rules.md",
+    "{{LOCALAI_DRIVE}}:/LocalAI/skills/lungpee/lungpee-oc-rules.md",
+    "{{LOCALAI_DRIVE}}:/LocalAI/skills/ascs-rag/ascs-rag.md"
+  ],
+  "agents": {
+    "lungpee-fast": {
+      "description": "งานเล็ก ค้นหา ตรวจไฟล์ แก้เร็ว — ใช้โมเดลฟรีตัวเร็ว",
+      "mode": "subagent",
+      "model": "opencode/deepseek-v4.1-flash-free"
+    },
+    "lungpee-standard": {
+      "description": "งานเขียนโค้ดทั่วไปถึงซับซ้อนปานกลาง (ค่าเริ่มต้น) — ใช้ Muse Ember ฟรี",
+      "mode": "subagent",
+      "model": "opencode/muse-ember-1.1-free"
+    },
+    "lungpee-deep": {
+      "description": "วิเคราะห์ลึก ตัดสินใจยาก งานละเอียดหลายไฟล์ ยอมช้า — ใช้ Nemotron Ultra ฟรี",
+      "mode": "subagent",
+      "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+    },
+    "lungpee-docs": {
+      "description": "งานเอกสาร สรุปข้อความ หลายภาษา — ใช้ Gemma ฟรี",
+      "mode": "subagent",
+      "model": "openrouter/google/gemma-4-31b-it:free"
+    }
+  },
+  "model": "opencode/muse-ember-1.1-free",
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "opencode",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "openrouter",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "requesty-free",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "cf-workers-free",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "gw-openrouter",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "claude-agent",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "ollama",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "lmstudio",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "nvidia-free",
+      "effect": "allow"
+    }
+  ]
+}
