@@ -1,0 +1,22 @@
+[
+  {
+    "id": "char-2898",
+    "name": "สมชาย",
+    "look_prompt": "young Thai man, short black hair, blue polo shirt, friendly smile",
+    "persona": "พูดตรง ใจดี ชอบช่วยเหลือ",
+    "voice": "male",
+    "clone_voice_id": "",
+    "clone_engine": "openvoice",
+    "seed": 835302162
+  },
+  {
+    "id": "char-ab78",
+    "name": "สมหญิง",
+    "look_prompt": "young Thai woman, long black ponytail, red blouse, cheerful expression",
+    "persona": "ร่าเริง พูดเร็ว ถามเก่ง",
+    "voice": "female",
+    "clone_voice_id": "",
+    "clone_engine": "openvoice",
+    "seed": 1108532533
+  }
+]

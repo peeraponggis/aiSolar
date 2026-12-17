@@ -1,0 +1,341 @@
+{
+  "name": "copilot-agent-bridge",
+  "publisher": "local",
+  "displayName": "copilot-agent-bridge",
+  "description": "AI chat and code chat for VS Code with automatic free/local model fallback, ASC Studio knowledge base and ASC Studio jobs.",
+  "version": "0.0.18",
+  "engines": {
+    "vscode": "^1.139.0"
+  },
+  "activationEvents": [],
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "chatParticipants": [
+      {
+        "id": "copilotAgentBridge.bridge",
+        "name": "bridge",
+        "fullName": "Agent Bridge",
+        "description": "Chat or code like normal (reads #file / selection / open file, can search, read and edit files with your OK) — falls back to a free/local model automatically, and answers ASC Studio questions from its knowledge base first.",
+        "isSticky": true
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "agent_bridge_list_providers",
+        "displayName": "List AI Provider Extensions",
+        "toolReferenceName": "agentBridgeProviders",
+        "userDescription": "List installed extensions that provide chat models.",
+        "modelDescription": "Lists installed VS Code extensions that contribute language model chat providers. It does not send prompts or inspect credentials.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_list_models",
+        "displayName": "List Models From Provider",
+        "toolReferenceName": "agentBridgeModels",
+        "userDescription": "List chat models from one installed provider extension.",
+        "modelDescription": "Lists model IDs for one provider vendor. Call the provider extensions tool first to obtain an installed vendor. This does not send a prompt to a model.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "vendor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "Exact vendor ID returned by the provider extensions tool."
+            }
+          },
+          "required": [
+            "vendor"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_delegate",
+        "displayName": "Delegate to Provider Agents",
+        "toolReferenceName": "delegateToProviderAgents",
+        "userDescription": "Send explicit tasks to up to four selected provider models in parallel.",
+        "modelDescription": "Sends only each supplied task to the selected installed provider model. It does not read workspace files, settings, or API keys. Use exact vendor and model IDs from the list tools. Use no more than four agents and do not include secrets or customer data. If a request fails or exhausts quota, it tries explicit fallbacks, then local ollama-bridge/qwen2.5-coder:7b, then every other available installed provider/model unless disabled. A confirmation preview is shown before sending; providers may be local or online.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "agents": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "description": "Independent specialist tasks to send in parallel.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "vendor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "modelId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240
+                  },
+                  "role": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "task": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 5000
+                  },
+                  "fallbacks": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "description": "Models to try in order when the primary model fails because of quota, credits, availability, or permissions.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "vendor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240
+                        }
+                      },
+                      "required": [
+                        "vendor",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "allowAutoFallback": {
+                    "type": "boolean",
+                    "description": "When true, discover available models from the primary and fallback vendors after a failure."
+                  }
+                },
+                "required": [
+                  "vendor",
+                  "modelId",
+                  "role",
+                  "task"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "agents"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_run_command",
+        "displayName": "Run Shell Command",
+        "toolReferenceName": "agentBridgeRunCommand",
+        "userDescription": "Run a shell command on this machine and return its output.",
+        "modelDescription": "Runs a single shell command on the user's machine via the system shell and returns stdout, stderr, and the exit code. Always shown to the user for confirmation before running. Use this to carry out a requested action (open an app, run a script, query the system) instead of only describing the steps. Do not include secrets or destructive commands unless the user explicitly asked for them.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "The exact shell command to run."
+            },
+            "cwd": {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "Optional working directory. Defaults to the first workspace folder."
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_find_files",
+        "displayName": "Find Files",
+        "toolReferenceName": "agentBridgeFindFiles",
+        "userDescription": "Find files in the workspace by glob pattern.",
+        "modelDescription": "Lists workspace files matching a glob such as **/*.ts or src/**/app*.ts (node_modules, .git, out, dist excluded). Use before reading files you do not know the path of.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "glob": {
+              "maxLength": 500,
+              "description": "Glob pattern relative to the workspace.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxResults": {
+              "type": "number",
+              "description": "Default 100, max 500."
+            }
+          },
+          "required": [
+            "glob"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_search_text",
+        "displayName": "Search Text In Files",
+        "toolReferenceName": "agentBridgeSearchText",
+        "userDescription": "Search text or a regex across workspace files.",
+        "modelDescription": "Searches workspace files for a literal text (or regex when isRegex is true), case-insensitive, and returns up to 60 matches as path:line: text. Optional glob limits the files.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "isRegex": {
+              "type": "boolean"
+            },
+            "glob": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_read_file",
+        "displayName": "Read File",
+        "toolReferenceName": "agentBridgeReadFile",
+        "userDescription": "Read a file (or a line range) with line numbers.",
+        "modelDescription": "Returns a file's text with line numbers. Path may be relative to the workspace or absolute; files outside the workspace ask the user first. Use startLine/endLine for large files.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "startLine": {
+              "type": "number"
+            },
+            "endLine": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "agent_bridge_edit_file",
+        "displayName": "Edit File",
+        "toolReferenceName": "agentBridgeEditFile",
+        "userDescription": "Replace one exact piece of text in a file, or create a new file. Always asks first.",
+        "modelDescription": "Replaces oldText (must occur exactly once, character for character) with newText in the file and saves it. To create a new file pass oldText as an empty string. Always shown to the user for confirmation; refuses secret files (.env, keys). Read the file first so oldText matches exactly.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "oldText": {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            "newText": {
+              "maxLength": 100000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "oldText",
+            "newText"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "configuration": {
+      "title": "Copilot Agent Bridge",
+      "properties": {
+        "copilotAgentBridge.ascsAgentScript": {
+          "type": "string",
+          "default": "",
+          "description": "Path to ascs_agent.py (ASC Studio Playwright driver). Empty = <drive>:\\LocalAI\\aiSolar\\design-auto\\scripts\\ascs-agent\\ascs_agent.py"
+        },
+        "copilotAgentBridge.kbPath": {
+          "type": "string",
+          "default": "",
+          "description": "ASC Studio knowledge base (kb.json) that @bridge searches before answering. Empty = <drive>:\\LocalAI\\aiSolar\\design-auto\\public\\kb\\kb.json"
+        },
+        "copilotAgentBridge.ascsPython": {
+          "type": "string",
+          "default": "",
+          "description": "Python with Playwright for ascs_agent.py. Empty = design-auto\\.venv\\Scripts\\python.exe"
+        }
+      }
+    },
+    "commands": [
+      {
+        "title": "เปิดรายการคำถามที่ไม่พบในคลังความรู้ ASC Studio",
+        "command": "copilotAgentBridge.openKbGaps",
+        "category": "Agent Bridge"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src",
+    "test": "vscode-test"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "24.x",
+    "@types/vscode": "1.138.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.0.0",
+    "eslint": "^10.5.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.61.1"
+  },
+  "overrides": {
+    "diff": "^8.0.4",
+    "serialize-javascript": "^7.0.6"
+  }
+}

@@ -1,3 +1,12 @@
+﻿# ============================================================================
+# ProInventive Suite
+# Copyright (C) 2024-2569 ProInventive. All rights reserved.
+#
+# PROPRIETARY AND CONFIDENTIAL
+# Unauthorized use, copying, or distribution is prohibited.
+# Author: Peerapong (Lungpee) -- ProInventive -- giskku@gmail.com
+# ============================================================================
+
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
@@ -78,6 +87,23 @@ def launch_app(name):
             return {"ok": True, "message": f"เปิด {raw} แล้ว"}
         except OSError:
             pass
+
+    # แค็ตตาล็อกโปรแกรมที่ติดตั้งจริง (Start Menu/Desktop/registry/App Paths/UWP) — หาได้กว้างกว่า Start Menu อย่างเดียว
+    try:
+        from tools import app_catalog
+        hits = app_catalog.find_apps(key, limit=3)
+    except Exception:
+        hits = []
+    for h in hits:
+        target = h.get("target") or h.get("path")
+        if not target:
+            continue
+        try:
+            os.startfile(target)
+            return {"ok": True, "message": f"เปิด {h.get('name', raw)} แล้ว"}
+        except OSError:
+            log.warning("เปิดโปรแกรมจากแค็ตตาล็อก %s ไม่สำเร็จ", target, exc_info=True)
+            continue
 
     lnk = _find_start_menu_shortcut(key)
     if lnk:

@@ -1,3 +1,12 @@
+﻿# ============================================================================
+# ProInventive Suite
+# Copyright (C) 2024-2569 ProInventive. All rights reserved.
+#
+# PROPRIETARY AND CONFIDENTIAL
+# Unauthorized use, copying, or distribution is prohibited.
+# Author: Peerapong (Lungpee) -- ProInventive -- giskku@gmail.com
+# ============================================================================
+
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
@@ -8,6 +17,7 @@ Tier C โดย safety.py ที่ตรวจว่าไฟล์มีอ�
 import logging
 import os
 import re
+import shutil
 import time
 
 log = logging.getLogger(__name__)
@@ -85,4 +95,37 @@ def delete_file(path):
         return {"ok": True, "message": f"ลบ {path} แล้ว"}
     except Exception as e:
         log.warning("ลบไฟล์ %s ไม่สำเร็จ", path, exc_info=True)
+        return {"ok": False, "error": str(e)}
+
+
+def copy_file(src, dst):
+    """คัดลอกไฟล์หรือโฟลเดอร์ทั้งต้นไม้ไปปลายทาง (ต้นฉบับยังอยู่)"""
+    src = _normalize_path(src)
+    dst = _normalize_path(dst)
+    try:
+        if os.path.isdir(src):
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+            return {"ok": True, "message": f"คัดลอกโฟลเดอร์ {src} ไป {dst} แล้ว"}
+        parent = os.path.dirname(os.path.abspath(dst))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        shutil.copy2(src, dst)
+        return {"ok": True, "message": f"คัดลอก {src} ไป {dst} แล้ว"}
+    except Exception as e:
+        log.warning("คัดลอกไฟล์ %s ไม่สำเร็จ", src, exc_info=True)
+        return {"ok": False, "error": str(e)}
+
+
+def move_file(src, dst):
+    """ย้ายไฟล์หรือโฟลเดอร์ไปปลายทางใหม่ (ต้นฉบับหายไปจากที่เดิม — safety ให้ยืนยันก่อนเสมอ Tier C)"""
+    src = _normalize_path(src)
+    dst = _normalize_path(dst)
+    try:
+        parent = os.path.dirname(os.path.abspath(dst))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        shutil.move(src, dst)
+        return {"ok": True, "message": f"ย้าย {src} ไป {dst} แล้ว"}
+    except Exception as e:
+        log.warning("ย้ายไฟล์ %s ไม่สำเร็จ", src, exc_info=True)
         return {"ok": False, "error": str(e)}

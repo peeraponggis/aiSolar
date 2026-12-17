@@ -1,0 +1,9 @@
+{
+  "name": "ascs-control",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server: ให้ผู้ช่วย AI ใน Antigravity IDE (และ IDE อื่น) สั่งงาน ASC Studio ได้แบบ @bridge ใน VS Code",
+  "scripts": { "start": "node ./src/index.mjs", "test": "node --test ./test/*.test.mjs" },
+  "engines": { "node": ">=18.0.0" }
+}
