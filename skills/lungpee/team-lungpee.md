@@ -64,6 +64,47 @@ Orchestrator ประเมิน prompt ของลุงพีแล้ว�
 - protocol นี้ไม่ลดทอนกฎเดิมข้อใด: pull ก่อนแก้ · คลังความรู้ก่อนตอบเรื่องโปรแกรม · ห้ามแต่งตัวเลข/ราคา/นโยบาย · เขียนข้อมูลภายนอกใช้ dry_run + รอลุงพียืนยัน · ปิดดีลผ่าน RPC เท่านั้น · ฟีเจอร์ใหม่แสดงตัวอย่างให้ลุงพีก่อน bump/commit/deploy ตามรอบของโปรแกรมนั้น
 - ถ้า protocol นี้ขัดกับคำสั่งปัจจุบันของลุงพี ให้คำสั่งปัจจุบันชนะ แล้วบันทึกการเปลี่ยนแปลงลง `oc-session-memory.md`
 
+## ตรวจสอบ process/ไฟล์แปลกปลอม (ลุงพีสั่ง 18 ธ.ค. 2569)
+
+**ทุก session ให้ตรวจ 2 จังหวะ: ก่อนเริ่มงาน และจบงาน** โดยรัน `Get-Process` + ตรวจ startup ที่น่าสงสัย รายงานทันทีถ้าพบ — ห้าม kill process ที่ไม่ได้ spawn เองโดยไม่รอลุงพียืนยัน
+
+### หลักตัดสิน "น่าสงสัย"
+สิ่งต่อไปนี้ให้รายงานและรอยืนยันก่อนเสมอ:
+- process รันจาก `%TEMP%`, `%LOCALAPPDATA%\Temp`, `C:\Users\Public\`, หรือโฟลเดอร์ random ใน root drive
+- ชื่อ executable เป็น random character / ตัวเลข (เช่น `a3f7b.exe`, `update_32.exe`)
+- process ที่ไม่มี digital signature หรือ unsigned และไม่ใช่โปรแกรมของลุงพี
+- antivirus / security tool / optimizer ที่ไม่ได้ติดตั้งเอง
+- process ที่มี network connection ไปยัง IP/domain นอกระบบลุงพี (MCP, SSH, GitHub, Supabase)
+- script (.ps1 / .bat / .vbs / .js) ที่รันอยู่นอก `F:\LocalAI`, `C:\LocalAI`, repo ของลุงพี
+- bot / agent / AI model ที่ไม่ได้สั่งติดตั้งเองผ่าน OpenCode
+
+### โปรแกรม/process ที่รู้จัก (ไม่ต้องรายงาน)
+Windows: `svchost.exe`, `explorer.exe`, `winlogon.exe`, `csrss.exe`, `lsass.exe`, `dwm.exe`, `RuntimeBroker.exe`
+OpenCode/Stack: `opencode.exe`, `node.exe` (ใน session นี้), `python.exe` (MCP), `ssh.exe`, `scp.exe`, `git.exe`, `powershell.exe`, `pwsh.exe`
+Browser: `msedge.exe`, `chrome.exe`, `firefox.exe`
+ProInventive: `ASC Studio`, `ASC Architect`, `PeeXlorer`
+System tools: `Taskmgr.exe`, `mmc.exe`, `SearchHost.exe`, `SearchIndexer.exe`
+
+### ขั้นตอนเมื่อพบสิ่งน่าสงสัย
+1. **รายงานทันทีในแชท** พร้อมข้อมูล: ชื่อ process / path / PID / CPU/RAM ที่ใช้ / network connection (ถ้ามี) / เวลาที่เริ่มรัน
+2. **ห้าม kill เอง** — ยกเว้น process ที่ AI spawn เองใน session นี้
+3. **รอลุงพีสั่ง** ว่า kill / ไม่ kill / investigate ต่อ
+4. ถ้าลุงพีสั่ง kill ให้รัน `Stop-Process -Id <PID> -Force` แล้วตรวจว่าหายจริง + รายงานผล
+5. บันทึกสิ่งที่พบลง `oc-session-memory.md` พร้อมหลักฐาน path และ hash ของไฟล์ (ถ้า executable)
+
+### รูปแบบรายงานสิ่งน่าสงสัย
+```
+⚠️ พบ process น่าสงสัย — รอลุงพียืนยันก่อน kill
+   เครื่อง: laptop / home
+   ชื่อ: <process name>
+   PID: <pid>
+   Path: <full path>
+   รัน: <เวลา>
+   Network: <IP:port ถ้ามี>
+   เหตุผลน่าสงสัย: <เหตุผล>
+   ➡️ สั่ง kill / ไม่ kill / ตรวจเพิ่ม?
+```
+
 ## ซิงก์กฎข้ามเครื่อง — แจ้งลุงพีทุกครั้งที่กฎเปลี่ยน (ลุงพีสั่ง 18 ธ.ค. 2569)
 
 **ทุกครั้งที่มีการเพิ่ม แก้ไข หรือปรับปรุงกฎใด ๆ** (team-lungpee.md · lungpee-oc-rules.md · pi-rules.md · asca-rules.md · ascs-rag.md หรือไฟล์กฎอื่น) ต้องทำครบทุกขั้น:
