@@ -115,3 +115,6 @@ bank_data_sheet/_test_3.4/datasheet_ต้นทาง/
 
 # OC session memory: ความจำรายเครื่อง (laptop/home แยกกัน) ห้ามขึ้น git — โดย ลุงพี 14 ธ.ค. 2569
 notify/oc-session-memory.md
+
+# RAG index ของ skills/lungpee -- regenerate ได้ด้วย rag_build.py ไม่ต้องขึ้น git
+skills/lungpee/rag-index.json
