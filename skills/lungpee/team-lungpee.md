@@ -69,13 +69,12 @@ Orchestrator ประเมิน prompt ของลุงพีแล้ว�
 3. จับเวลาเริ่ม/จบของแต่ละ agent แบบ wall-clock (ก่อน/หลังเรียก) เพราะ field `time_busy`/`time_idle` ใน DB เป็น timestamp ไม่ใช่ duration ใช้ไม่ได้ตรง ๆ
 
 ### วิธีดึงค่าจริง (ห้ามแต่งตัวเลข)
-รันสคริปต์ (อ่าน opencode.db แบบ read-only เท่านั้น ห้ามเขียนทับ):
+รันสคริปต์ (อ่าน opencode.db แบบ read-only เท่านั้น ห้ามเขียนทับ) ด้วย **`py` launcher** (ใช้ได้ทั้ง laptop และ home แบบเดียวกัน ไม่ต้องสนใจว่า `python` อยู่ใน PATH หรือไม่ — ทดสอบจริงแล้ว 18 ธ.ค. 2569 ทั้งสองเครื่อง):
 ```
-python -I F:\LocalAI\skills\lungpee\scripts\agent-usage-report.py <sessionID1> <sessionID2> ...
+py -I F:\LocalAI\skills\lungpee\scripts\agent-usage-report.py <sessionID1> <sessionID2> ...
 ```
-**laptop:** `python` อยู่ใน PATH ใช้ได้ตรง ๆ
-**home:** `python` ไม่อยู่ใน PATH (เจอแค่ WindowsApps stub ที่ fail เงียบใน SSH) — ต้องใช้ full path จริง เช่น `C:\Users\goodb\AppData\Local\Programs\Python\Python312\python.exe -I C:\LocalAI\skills\lungpee\scripts\agent-usage-report.py <sessionID...>` (ยืนยันแล้ว 18 ธ.ค. 2569 ว่ารันได้จริง) — ถ้า path เปลี่ยนไปให้หาด้วย `where /R C:\Users\<user>\AppData\Local\Programs\Python python.exe` ก่อน
-สคริปต์ auto-detect ตำแหน่ง `opencode.db` และ `model-pricing-reference.json` เอง (ลอง F: ก่อน แล้ว C:) คืนค่า JSON ต่อ session: `agent`, `model_matched`, `tokens_input/output/reasoning`, `cost_real_usd` (จาก DB จริง), `est_cost_usd`/`est_cost_thb` (มูลค่าประมาณการจากตารางราคาอ้างอิง), `confidence`
+(home ใช้ path เดียวกันแค่ขึ้นต้นด้วย `C:` แทน `F:` — สคริปต์ auto-detect ตำแหน่ง `opencode.db`/`model-pricing-reference.json` เอง) **ห้ามใช้ `python` ตรง ๆ** เพราะที่ home `python` ไม่อยู่ใน PATH (มีแค่ WindowsApps stub ที่ fail เงียบใน SSH) ส่วน `py` เป็น launcher มาตรฐานที่ติดมากับ Python บน Windows เจอได้ทั้งสองเครื่องเสมอ
+คืนค่า JSON ต่อ session: `agent`, `model_matched`, `tokens_input/output/reasoning`, `cost_real_usd` (จาก DB จริง), `est_cost_usd`/`est_cost_thb` (มูลค่าประมาณการจากตารางราคาอ้างอิง), `confidence`
 
 ### ตารางอ้างอิงราคา (มูลค่าประมาณการ ไม่ใช่ราคาจริง)
 `F:\LocalAI\skills\lungpee\model-pricing-reference.json` — ราคาต่อ 1M token (USD) เทียบเคียงจากราคาตลาดของรุ่นเดียวกัน/ใกล้เคียง + อัตราแลกเปลี่ยน USD→THB ปรับปรุงเป็นระยะ (ไม่ใช่ real-time) — **ต้องปรับปรุงไฟล์นี้เมื่อพบว่าราคาเก่าเกิน 2-3 เดือน หรือมีโมเดลใหม่ที่ไม่อยู่ในตาราง** (websearch หาราคาตลาด แล้วแก้ไฟล์ + commit)
