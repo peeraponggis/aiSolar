@@ -73,7 +73,9 @@ Orchestrator ประเมิน prompt ของลุงพีแล้ว�
 ```
 python -I F:\LocalAI\skills\lungpee\scripts\agent-usage-report.py <sessionID1> <sessionID2> ...
 ```
-(home ใช้ `C:\LocalAI\...` path เดียวกัน — สคริปต์ auto-detect DB path เอง) คืนค่า JSON ต่อ session: `agent`, `model_matched`, `tokens_input/output/reasoning`, `cost_real_usd` (จาก DB จริง), `est_cost_usd`/`est_cost_thb` (มูลค่าประมาณการจากตารางราคาอ้างอิง), `confidence`
+**laptop:** `python` อยู่ใน PATH ใช้ได้ตรง ๆ
+**home:** `python` ไม่อยู่ใน PATH (เจอแค่ WindowsApps stub ที่ fail เงียบใน SSH) — ต้องใช้ full path จริง เช่น `C:\Users\goodb\AppData\Local\Programs\Python\Python312\python.exe -I C:\LocalAI\skills\lungpee\scripts\agent-usage-report.py <sessionID...>` (ยืนยันแล้ว 18 ธ.ค. 2569 ว่ารันได้จริง) — ถ้า path เปลี่ยนไปให้หาด้วย `where /R C:\Users\<user>\AppData\Local\Programs\Python python.exe` ก่อน
+สคริปต์ auto-detect ตำแหน่ง `opencode.db` และ `model-pricing-reference.json` เอง (ลอง F: ก่อน แล้ว C:) คืนค่า JSON ต่อ session: `agent`, `model_matched`, `tokens_input/output/reasoning`, `cost_real_usd` (จาก DB จริง), `est_cost_usd`/`est_cost_thb` (มูลค่าประมาณการจากตารางราคาอ้างอิง), `confidence`
 
 ### ตารางอ้างอิงราคา (มูลค่าประมาณการ ไม่ใช่ราคาจริง)
 `F:\LocalAI\skills\lungpee\model-pricing-reference.json` — ราคาต่อ 1M token (USD) เทียบเคียงจากราคาตลาดของรุ่นเดียวกัน/ใกล้เคียง + อัตราแลกเปลี่ยน USD→THB ปรับปรุงเป็นระยะ (ไม่ใช่ real-time) — **ต้องปรับปรุงไฟล์นี้เมื่อพบว่าราคาเก่าเกิน 2-3 เดือน หรือมีโมเดลใหม่ที่ไม่อยู่ในตาราง** (websearch หาราคาตลาด แล้วแก้ไฟล์ + commit)
