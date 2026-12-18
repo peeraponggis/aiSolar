@@ -1,0 +1,93 @@
+{
+  "_comment": "ตารางราคาอ้างอิงสำหรับคำนวณ 'มูลค่าประมาณการ' ของโมเดลฟรีที่ลุงพีใช้ — ไม่ใช่ราคาจริงที่จ่าย (ใช้โมเดล :free ทั้งหมด จ่ายจริง 0 บาทเสมอ) เทียบเคียงจากราคาตลาด/ราคา list ของรุ่นเดียวกันหรือใกล้เคียงที่สุดที่หาได้จากเว็บ ปรับปรุงเป็นระยะ ไม่ใช่ real-time",
+  "updated": "2026-12-18",
+  "sources_checked_date": "2026-12-18",
+  "exchange_rate_usd_to_thb": 34.0,
+  "exchange_rate_source": "ค่าเฉลี่ยกลาง ธ.ค. 2569 จากหลายเว็บ FX (ประมาณการ ไม่ใช่เรตธนาคาร)",
+  "models": {
+    "opencode/deepseek-v4.1-flash-free": {
+      "label": "DeepSeek V4.1 Flash (free)",
+      "benchmark_against": "DeepSeek flash-tier ถูกกว่า V3.2 ~80%/เดือนตามข้อมูลตลาด (เทียบเคียง ไม่ตรงรุ่นเป๊ะ)",
+      "input_usd_per_1m": 0.06,
+      "output_usd_per_1m": 0.10,
+      "confidence": "ปานกลาง — ไม่พบราคาตรงรุ่น ใช้ส่วนลดเทียบจาก V3.2"
+    },
+    "opencode/nemotron-3.5-lightning-free": {
+      "label": "Nemotron 3.5 Lightning (free)",
+      "benchmark_against": "NVIDIA Nemotron 3.5 Lightning ราคาจริงบน NVIDIA API",
+      "input_usd_per_1m": 0.06,
+      "output_usd_per_1m": 0.16,
+      "confidence": "สูง — ตรงรุ่น"
+    },
+    "gw-openrouter/nvidia/nemotron-3.5-lightning:free": {
+      "label": "Nemotron 3.5 Lightning (free, OpenRouter)",
+      "benchmark_against": "NVIDIA Nemotron 3.5 Lightning ราคาจริง",
+      "input_usd_per_1m": 0.06,
+      "output_usd_per_1m": 0.16,
+      "confidence": "สูง"
+    },
+    "gw-openrouter/nvidia/nemotron-3-ultra-550b-a55b:free": {
+      "label": "Nemotron 3 Ultra (free)",
+      "benchmark_against": "NVIDIA Nemotron 3 Ultra ราคาจริง (median หลายผู้ให้บริการ)",
+      "input_usd_per_1m": 0.50,
+      "output_usd_per_1m": 2.20,
+      "confidence": "สูง"
+    },
+    "nvidia-free/nvidia/nemotron-3-ultra-550b-a55b:free": {
+      "label": "Nemotron 3 Ultra (NVIDIA ฟรี)",
+      "benchmark_against": "NVIDIA Nemotron 3 Ultra ราคาจริง",
+      "input_usd_per_1m": 0.50,
+      "output_usd_per_1m": 2.20,
+      "confidence": "สูง"
+    },
+    "gw-openrouter/google/gemma-4-31b-it:free": {
+      "label": "Gemma 4 31B (free)",
+      "benchmark_against": "Google Gemma 4 31B บน Vertex AI/Runware ราคาจริง",
+      "input_usd_per_1m": 0.102,
+      "output_usd_per_1m": 0.297,
+      "confidence": "สูง — ตรงรุ่น"
+    },
+    "cf-workers-free/@cf/openai/gpt-oss-20b:free": {
+      "label": "GPT-OSS 20B (free, Cloudflare Workers)",
+      "benchmark_against": "OpenAI gpt-oss-20b ราคาจริง (median OpenRouter)",
+      "input_usd_per_1m": 0.035,
+      "output_usd_per_1m": 0.165,
+      "confidence": "สูง — ตรงรุ่น แต่ราคากระจายมากตามผู้ให้บริการ ($0.018-0.16)"
+    },
+    "opencode/hy4-flash-free": {
+      "label": "Hy4 Flash (free)",
+      "benchmark_against": "ไม่พบราคาตลาดตรงรุ่น ใช้ค่าเทียบเคียงตระกูล flash-tier ทั่วไปขนาดใกล้เคียง",
+      "input_usd_per_1m": 0.05,
+      "output_usd_per_1m": 0.20,
+      "confidence": "ต่ำ — เดาจากตระกูลใกล้เคียง"
+    },
+    "opencode/mimo-v2.6-flash-free": {
+      "label": "MiMo V2.6 Flash (free)",
+      "benchmark_against": "ไม่พบราคาตลาดตรงรุ่น ใช้ค่าเทียบเคียงตระกูล flash-tier ทั่วไปขนาดใกล้เคียง",
+      "input_usd_per_1m": 0.05,
+      "output_usd_per_1m": 0.20,
+      "confidence": "ต่ำ — เดาจากตระกูลใกล้เคียง"
+    },
+    "opencode/subq-savant-1.4-free": {
+      "label": "SubQ Savant 1.4 beta (free)",
+      "benchmark_against": "ไม่พบราคาตลาดตรงรุ่น (beta) ใช้ค่าเทียบเคียงตระกูล flash-tier ทั่วไปขนาดใกล้เคียง",
+      "input_usd_per_1m": 0.05,
+      "output_usd_per_1m": 0.20,
+      "confidence": "ต่ำ — เดาจากตระกูลใกล้เคียง"
+    },
+    "claude-agent/claude-sonnet-5": {
+      "label": "Claude Sonnet 5 (session หลัก ผ่าน Claude Code subscription)",
+      "benchmark_against": "ไม่คิดตาม token เพราะเป็น subscription ไม่ใช่ pay-per-token API",
+      "input_usd_per_1m": 0,
+      "output_usd_per_1m": 0,
+      "confidence": "N/A — ไม่มีมูลค่าประมาณการที่มีความหมาย"
+    },
+    "_default_unknown": {
+      "label": "โมเดลที่ไม่มีในตาราง",
+      "benchmark_against": "ไม่พบข้อมูล — แสดง N/A ห้ามเดาตัวเลข",
+      "input_usd_per_1m": null,
+      "output_usd_per_1m": null,
+      "confidence": "ไม่ทราบ"
+    }
+  }
+}
