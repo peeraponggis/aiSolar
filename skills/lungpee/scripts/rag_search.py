@@ -42,16 +42,28 @@ def cosine(a, b):
     return dot / (na * nb)
 
 
+def char_ngrams(s, n=3):
+    s = re.sub(r"\s+", "", s)
+    if len(s) < n:
+        return {s} if s else set()
+    return {s[i : i + n] for i in range(len(s) - n + 1)}
+
+
 def keyword_score(query, chunk):
     q = query.lower()
     text = (chunk["topic"] + "\n" + chunk["text"]).lower()
+    # คำอังกฤษ/ตัวเลขที่มีช่องว่างคั่น ให้คะแนนตรงจากการนับคำย่อย (substring) ด้วย
     terms = [t for t in re.split(r"[\s/,，、]+", q) if len(t) >= 2]
-    if not terms:
-        return 0.0
     score = 0.0
     for t in terms:
-        score += text.count(t)
-    if q in text:
+        score += text.count(t) * 2.0
+    # ภาษาไทยไม่มีช่องว่างระหว่างคำ — ใช้ character trigram overlap แทนการตัดคำ
+    q_grams = char_ngrams(q)
+    if q_grams:
+        text_grams = char_ngrams(text)
+        overlap = len(q_grams & text_grams)
+        score += overlap / len(q_grams)
+    if q.replace(" ", "") in text.replace(" ", "").replace("\n", ""):
         score += 5
     return score
 
