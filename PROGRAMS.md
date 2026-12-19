@@ -90,6 +90,12 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 **3.4 repo ที่ยังไม่ได้ clone ลงเครื่องนี้** (clone เฉพาะตัวที่จะแก้)
 envi_pi · peechat · solar-relay · 3DPVs · deepseek · fs · present · carport_cm · pi-boq-dev · esri-leaflet-doc (pi-boq-dev มีฉบับใน picode ด้วย)
 
+**3.5 Tools / Software Installed (เครื่องมือติดตั้ง)**
+
+| โปรแกรม | เวอร์ชัน | โฟลเดอร์ | หมายเหตุ |
+|---|---|---|---|
+| PVsyst | 8.1.9 | `F:\LocalAI\pvsyst\` (laptop) | Photovoltaic system simulation software · 30-day free trial (EVALUATION mode) · รวม PVsystCLI 8.1.9 |
+
 ## หมวด 4 · ⛔ ห้ามขึ้น git ทุกกรณี — คัดลอกผ่าน Tailscale/SSH เท่านั้น
 
 | อะไร | อยู่ที่ | เหตุผล |
