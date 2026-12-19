@@ -21,5 +21,6 @@ py -I F:\LocalAI\skills\lungpee\scripts\rag_search.py "<คำค้นภาษ
 | 09 | `09-data-safety-distribution.md` | ก่อน push repo public, ทำตัวติดตั้งแจกคนอื่น, ข้อมูลห้ามขึ้น git |
 | 10 | `10-ai-assistant-principles.md` | สร้าง/แก้ผู้ช่วย AI (piBot style) ในโปรแกรมใดก็ตาม |
 | 11 | `11-ascs-mcp-control.md` | คุม ASC Studio ผ่าน MCP (ascs-agent) — dispatch actions, กับดัก UI, มาตรฐานเด่น |
+| 12 | `12-asc-orchestrator-flow.md` | งาน ASCS / ASCA / ASC enterprise / Pi-System — Orchestrator ต้องเป็นโมเดลเสียเงิน + แจกงานตามโมเดล + ตรวจ 3 ชั้น (Orchestrator ≥2 → deep 2 → Orchestrator 1) |
 
 **กฎที่ยังอยู่ใน core (ไม่ย้าย เพราะใช้ทุก response ไม่ว่างานอะไร):** ตอบภาษาไทย/เรียกลุงพี · Quick Summary ท้าย response · ปิด shell ที่เสร็จงานทันที · ห้ามแต่งตัวเลข/ราคา
