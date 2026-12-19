@@ -13,7 +13,8 @@
 5. บันทึกความจำลง `oc-session-memory.md` ของเครื่องนั้นทุกครั้งที่เปลี่ยน/แนะนำเปลี่ยนโมเดล หรือจบงานที่ตั้งมาตรฐาน — ห้ามใส่ชื่อลูกค้า/ราคา/key
 
 ## agent สำรองที่ตั้งไว้แล้วใน opencode.json (เช็กชื่อจริงก่อนใช้เสมอ)
-`lungpee-fast` (เร็ว) · `lungpee-standard` (ค่าเริ่มต้น) · `lungpee-deep` (ลึก) · `lungpee-docs` (เอกสาร)
+`lungpee-fast` (เร็ว) · `lungpee-standard` (ค่าเริ่มต้น = ฟรี DeepSeek V4.1 Flash) · `lungpee-deep` (ลึก) · `lungpee-docs` (เอกสาร)
+**ห้ามชี้ agent หลักไปโมเดลเสียเงิน** — ชั้น 2/3 ใช้ได้เฉพาะผ่าน `lungpee-swap-7/8/9` เท่านั้น (แก้ 19 ธ.ค. 2569: `lungpee-standard` เดิมชี้ Muse Ember ชั้น 3)
 
 ## โควต้าเต็ม/ใช้ไม่ได้กลางงาน — สลับอัตโนมัติให้งานต่อเนื่อง ห้ามหยุดรอคำสั่ง
 
@@ -21,9 +22,10 @@
 ลำดับประสิทธิภาพงานโค้ด+MCP: DeepSeek V4.1 Flash → Hy4 Flash → MiMo V2.6 Flash → GPT-OSS 20B → Nemotron Lightning → SubQ Savant 1.4 (beta) · งานลึก → Nemotron Ultra · งานเอกสาร → Gemma
 (Tidepool Alpha = "Model is unavailable" · Flint 1.1 ติดเพดานบริบท — ยังไม่ใช้ทั้งคู่)
 
-agent สำรอง: `lungpee-swap-4`(Hy4)→`lungpee-swap-5`(MiMo)→`lungpee-swap-1`(GPT-OSS)→`lungpee-swap-2`(Lightning OpenCode)→`lungpee-swap-6`(SubQ Savant)→`lungpee-swap-3`(Lightning NVIDIA)
+agent สำรอง: `lungpee-swap-10`(DeepSeek V4.1 Flash)→`lungpee-swap-4`(Hy4)→`lungpee-swap-5`(MiMo)→`lungpee-swap-1`(GPT-OSS)→`lungpee-swap-2`(Lightning requesty-free)→`lungpee-swap-6`(SubQ Savant)→`lungpee-swap-3`(Lightning NVIDIA)
 
 **สลับผู้ให้บริการได้ด้วย**: ถ้าเจ้าที่ใช้อยู่เต็ม (opencode ฟรี/gw-openrouter/requesty-free/cf-workers-free/nvidia-free) ให้ย้ายไปเจ้าฟรีอื่นที่ยังมีโมเดลใกล้เคียงทันที ไม่ต้องรอรีเซ็ตรายวัน — ตรวจก่อนว่าเจ้านั้นมีคีย์ใช้ได้จริง ห้ามเดา
+**เจอจริง 19 ธ.ค. 2569:** openrouter free คืน `Rate limit exceeded: free-models-per-day` = เจ้านี้เต็มรายวันไม่ใช่โมเดลเลิกฟรี → ย้ายไป requesty-free/cf-workers-free/nvidia-free/opencode ต่อทันที ห้ามไปใช้ slug เสียเงิน
 
 ### ชั้น 2 — ฟรีหมดทุกเจ้าจริง ๆ → Claude เสียเงิน (ลุงพีอนุมัติถาวร 18 ธ.ค. 2569 ไม่ต้องถามก่อน)
 `claude-agent/sonnet` (Sonnet 5.5) ก่อน → ติดลิมิตด้วย → `claude-agent/opus` (Opus 5.5)
