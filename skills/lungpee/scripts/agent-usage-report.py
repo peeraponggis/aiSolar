@@ -67,6 +67,10 @@ def main():
 
     pricing = load_pricing()
     fx = pricing["exchange_rate_usd_to_thb"]
+    bench = pricing.get("value_benchmark") or {}
+    bench_in = bench.get("input_usd_per_1m")
+    bench_out = bench.get("output_usd_per_1m")
+    bench_model = bench.get("model", "meta/muse-ember-1.1")
 
     con = sqlite3.connect(f"file:{find_db_path()}?mode=ro", uri=True)
     cur = con.cursor()
@@ -86,9 +90,10 @@ def main():
         (sid_, title, agent, model_raw, cost_db, tin, tout, treason, tc, tu) = r
         price, matched_key = match_pricing(model_raw, pricing)
         est_usd = None
-        if price.get("input_usd_per_1m") is not None:
-            est_usd = (tin / 1_000_000 * price["input_usd_per_1m"]) + (
-                tout / 1_000_000 * price["output_usd_per_1m"]
+        if bench_in is not None and bench_out is not None:
+            # มูลค่าประมาณการ = คิดทุกโมเดลที่ราคา Muse Ember 1.1 (reasoning นับเป็น output)
+            est_usd = (tin / 1_000_000 * bench_in) + (
+                (tout + (treason or 0)) / 1_000_000 * bench_out
             )
         est_thb = round(est_usd * fx, 4) if est_usd is not None else None
         rows.append(
@@ -100,9 +105,10 @@ def main():
                 "tokens_output": tout,
                 "tokens_reasoning": treason,
                 "cost_real_usd": cost_db,
+                "benchmark_model": bench_model,
                 "est_cost_usd": round(est_usd, 6) if est_usd is not None else None,
                 "est_cost_thb": est_thb,
-                "confidence": price.get("confidence"),
+                "confidence": "มูลค่าประมาณการคิดเทียบราคา Muse Ember 1.1 (🌐)",
             }
         )
 

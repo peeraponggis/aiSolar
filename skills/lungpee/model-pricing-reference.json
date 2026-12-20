@@ -1,9 +1,18 @@
 {
-  "_comment": "ตารางราคาอ้างอิงสำหรับคำนวณ 'มูลค่าประมาณการ' ของโมเดลฟรีที่ลุงพีใช้ — ไม่ใช่ราคาจริงที่จ่าย (ใช้โมเดล :free ทั้งหมด จ่ายจริง 0 บาทเสมอ) เทียบเคียงจากราคาตลาด/ราคา list ของรุ่นเดียวกันหรือใกล้เคียงที่สุดที่หาได้จากเว็บ ปรับปรุงเป็นระยะ ไม่ใช่ real-time",
-  "updated": "2026-12-18",
-  "sources_checked_date": "2026-12-18",
+  "_comment": "ตารางราคาอ้างอิงสำหรับคำนวณ 'มูลค่าประมาณการ' — ตั้งแต่ 20 ธ.ค. 2569 ลุงพีสั่งให้คิดมูลค่าทุกโมเดลที่ราคา Muse Ember 1.1 ตัวเสียเงิน (value_benchmark ด้านล่าง) เพื่อประมาณมูลค่างานที่ออกมา ไม่ใช่ราคาจริงที่จ่าย (โมเดล :free ทั้งหมดจ่ายจริง 0 บาทเสมอ)",
+  "updated": "2026-12-20",
+  "sources_checked_date": "2026-12-20",
   "exchange_rate_usd_to_thb": 34.0,
   "exchange_rate_source": "ค่าเฉลี่ยกลาง ธ.ค. 2569 จากหลายเว็บ FX (ประมาณการ ไม่ใช่เรตธนาคาร)",
+  "value_benchmark": {
+    "model": "openrouter-paid/meta/muse-ember-1.1",
+    "label": "Muse Ember 1.1 (ตัวเสียเงินของลุงพี) — benchmark คิดมูลค่าประมาณการทุกโมเดล",
+    "input_usd_per_1m": 0.07,
+    "output_usd_per_1m": 0.35,
+    "input_cache_read_usd_per_1m": 0.002,
+    "source": "OpenRouter model pricing (meta/muse-ember-1.1) ตรวจ 20 ธ.ค. 2569",
+    "note": "ลุงพีสั่ง 20 ธ.ค. 2569: Cost จริงใช้ค่าจาก DB · มูลค่าประมาณการคิดเทียบราคานี้ทุกโมเดล รวม reasoning เป็น output"
+  },
   "models": {
     "opencode/deepseek-v4.1-flash-free": {
       "label": "DeepSeek V4.1 Flash (free)",
