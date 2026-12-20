@@ -22,5 +22,6 @@ py -I F:\LocalAI\skills\lungpee\scripts\rag_search.py "<คำค้นภาษ
 | 10 | `10-ai-assistant-principles.md` | สร้าง/แก้ผู้ช่วย AI (piBot style) ในโปรแกรมใดก็ตาม |
 | 11 | `11-ascs-mcp-control.md` | คุม ASC Studio ผ่าน MCP (ascs-agent) — dispatch actions, กับดัก UI, มาตรฐานเด่น |
 | 12 | `12-asc-orchestrator-flow.md` | งาน ASCS / ASCA / ASC enterprise / Pi-System — Orchestrator ต้องเป็นโมเดลเสียเงิน + แจกงานตามโมเดล + ตรวจ 3 ชั้น (Orchestrator ≥2 → deep 2 → Orchestrator 1) |
+| 13 | `13-home-remote-launch.md` | ติดต่อ/เปิดโปรแกรมบนเครื่อง home ผ่าน SSH — ใช้ชุดคำสั่งสำเร็จในไฟล์นี้ก่อนเสมอ (ssh home, schtasks /IT เปิดหน้าต่างบนจอ, OC Terminal/CADCraft/Notepad, ส่งไฟล์+ตรวจ MD5) ติดปัญหาค่อยค้น RAG |
 
 **กฎที่ยังอยู่ใน core (ไม่ย้าย เพราะใช้ทุก response ไม่ว่างานอะไร):** ตอบภาษาไทย/เรียกลุงพี · Quick Summary ท้าย response · ปิด shell ที่เสร็จงานทันที · ห้ามแต่งตัวเลข/ราคา
