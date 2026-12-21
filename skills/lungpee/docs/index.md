@@ -17,7 +17,7 @@ py -I F:\LocalAI\skills\lungpee\scripts\rag_search.py "<คำค้นภาษ
 | 05 | `05-model-usage-reporting.md` | สรุปงานที่ใช้โมเดล/agent ต้องมีตาราง token/เวลา/เงินประมาณการ |
 | 06 | `06-cross-machine-sync.md` | แก้/เพิ่มกฎใด ๆ, ต้องซิงก์ laptop↔home, ปัญหาเรื่อง Desktop/Terminal ไม่ตรงกัน |
 | 07 | `07-team-worker-protocol.md` | งานใหญ่/หลายไฟล์/หลายขั้นตอนที่ต้องแตกทีม worker + verifier |
-| 08 | `08-release-process-git.md` | แก้โปรแกรมแล้วจะ bump เวอร์ชัน/commit/deploy/ปล่อยรุ่น |
+| 08 | `08-release-process-git.md` | แก้โปรแกรมแล้วจะ bump เวอร์ชัน/commit/deploy/ปล่อยรุ่น · งานแก้โค้ด ASC: ชี้ต้นตอด้วยหลักฐานก่อนแตะโค้ด + roundtrip ไฟล์จริงก่อนปล่อย |
 | 09 | `09-data-safety-distribution.md` | ก่อน push repo public, ทำตัวติดตั้งแจกคนอื่น, ข้อมูลห้ามขึ้น git |
 | 10 | `10-ai-assistant-principles.md` | สร้าง/แก้ผู้ช่วย AI (piBot style) ในโปรแกรมใดก็ตาม |
 | 11 | `11-ascs-mcp-control.md` | คุม ASC Studio ผ่าน MCP (ascs-agent) — dispatch actions, กับดัก UI, มาตรฐานเด่น |
