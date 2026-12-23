@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// LungGraph CLI — Phase 0 prototype
+// LungGraph CLI
 import { parseArgs } from 'node:util';
 import * as C from './commands.mjs';
 import { startMcp } from './mcp.mjs';
@@ -22,6 +22,8 @@ const HELP = `LungGraph ${VERSION} — code knowledge graph (local, ไม่ ex
   impact <symbol|file>   ผลกระทบย้อนกลับ [--depth N] (default 3)
   affected <ไฟล์...>     ไฟล์ test ที่ได้รับผลกระทบ [--stdin] [--filter <glob>]
   cycles                 หาวงจร dependency [--level file|symbol] (พบ cycle -> exit 1)
+  export [ไฟล์|symbol]   ส่งออกกราฟ [--format mermaid|graphml|json] [--level file|symbol] [--depth N] [--limit N] [--out <ไฟล์>]
+  diff                   เทียบ index สองชุด --old <db> --new <db> (มีความต่าง -> exit 1)
   mcp                    เปิด MCP server (stdio) [--db <path>] [--root <dir>] [--no-auto-sync]
 
 ตัวเลือกร่วม: --db <path> (หรือ env LUNGGRAPH_DB) · --root <dir> · --json · --limit N · --max-lines N · --min-conf 0..1 · --no-check · --auto-sync (เช็กไฟล์เปลี่ยนแล้ว sync ก่อนตอบ)
@@ -31,10 +33,11 @@ const options = {
   db: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' }, depth: { type: 'string' }, limit: { type: 'string' },
   'max-lines': { type: 'string' }, 'snippet-lines': { type: 'string' }, filter: { type: 'string' }, stdin: { type: 'boolean' },
   lines: { type: 'string' }, 'min-conf': { type: 'string' }, level: { type: 'string' }, full: { type: 'boolean' },
+  format: { type: 'string' }, out: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' },
   'no-check': { type: 'boolean' }, 'auto-sync': { type: 'boolean' }, 'no-auto-sync': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 };
 const COMMANDS = { init: C.cmdInit, sync: C.cmdSync, status: C.cmdStatus, explore: C.cmdExplore, node: C.cmdNode, callers: C.cmdCallers,
-  callees: C.cmdCallees, impact: C.cmdImpact, affected: C.cmdAffected, cycles: C.cmdCycles, mcp: null };
+  callees: C.cmdCallees, impact: C.cmdImpact, affected: C.cmdAffected, cycles: C.cmdCycles, export: C.cmdExport, diff: C.cmdDiff, mcp: null };
 
 function main() {
   let parsed;

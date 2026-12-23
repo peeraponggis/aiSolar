@@ -1,1 +1,1 @@
-{"name":"lunggraph","version":"1.1.0","private":true,"type":"module","description":"LungGraph - code knowledge graph CLI + MCP server","bin":{"lunggraph":"src/cli.mjs"},"scripts":{"test":"node --test ./test/*.test.mjs"},"engines":{"node":">=22.5"},"devDependencies":{"typescript":"^5.9.3"}}
+{"name":"lunggraph","version":"1.2.0","private":true,"type":"module","description":"LungGraph - code knowledge graph CLI + MCP server","bin":{"lunggraph":"src/cli.mjs"},"scripts":{"test":"node --test ./test/*.test.mjs"},"engines":{"node":">=22.5"},"devDependencies":{"typescript":"^5.9.3"}}

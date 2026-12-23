@@ -56,4 +56,7 @@ node F:\LocalAI\lunggraph\src\cli.mjs init F:\enterprise\picode\pi-system --db F
 ทุก connection ตั้ง `PRAGMA busy_timeout=5000` (override ด้วย env `LUNGGRAPH_BUSY_TIMEOUT_MS`) · ถ้า auto-sync ชนล็อกเกินเวลา → **ข้าม sync** ตอบจาก index เดิม พร้อมเตือน stale (stderr / บรรทัด log ของ MCP, `_meta.autoSync.skipped = "locked"`) ไม่ใช่ error · query อ่านอย่างเดียวไม่ถูกล็อกขวาง (WAL) · คำสั่งที่ต้องเขียนจริง (`sync`/`init`/`lunggraph_sync`) ตอบข้อความไทย (CLI exit 2, MCP `isError`) ไม่มี stack trace
 
 ## Auto-sync
-ก่อนตอบทุก tool (ยกเว้น `lunggraph_sync`) เซิร์ฟเวอร์เช็ก size/mtime ของไฟล์ทั้งโปรเจกต์ (ไม่อ่านเนื้อไฟล์): ไม่มีอะไรเปลี่ยน → ตอบทันที (ใช้เวลา ~8–13 ms บน pi-system 103 ไฟล์); มีไฟล์เปลี่ยน/ใหม่/ลบ → incremental sync เฉพาะไฟล์นั้น (+ resolve ใหม่) แล้วค่อยตอบ และขึ้นบรรทัด `🔄 auto-sync: …` นำหน้าผล · CLI ใช้ `--auto-sync` ให้พฤติกรรมเดียวกัน
+ก่อนตอบทุก tool (ยกเว้น `lunggraph_sync`) เซิร์ฟเวอร์เช็ก size/mtime ของไฟล์ทั้งโปรเจกต์ (ไม่อ่านเนื้อไฟล์): ไม่มีอะไรเปลี่ยน → ตอบทันที (ใช้เวลา ~8–13 ms บน pi-system 103 ไฟล์ตอน P1 · หลัง P2 เป็น 147 ไฟล์ ~4–10 ms); มีไฟล์เปลี่ยน/ใหม่/ลบ → incremental sync เฉพาะไฟล์นั้น (+ resolve ใหม่) แล้วค่อยตอบ และขึ้นบรรทัด `🔄 auto-sync: …` นำหน้าผล · CLI ใช้ `--auto-sync` ให้พฤติกรรมเดียวกัน
+
+## เพิ่มใน P2: `lunggraph_export`
+args: `target` (ไฟล์/symbol, ว่าง=ทั้งกราฟ), `format` = mermaid|graphml|json, `level` (file|symbol), `depth`, `limit` (default 40), `minConf` (ไม่ใช่ `min_conf` — schema ใช้ `additionalProperties: false`). format ผิด → isError ภาษาไทย. CLI: `export [target] --format --level --depth --limit --out --min-conf` (`--out` เฉพาะ CLI) และ `diff --old <db> --new <db> [--limit]` (exit 1 เมื่อต่าง). `status` เพิ่ม callUnknown / typedReceiverEdges / refEdges* / filesPyPending.

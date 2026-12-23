@@ -79,9 +79,18 @@ test('MCP: ทุก tool ทำงานผ่าน stdio, stdout สะอา
   await c.init();
   const list = (await c.request('tools/list')).result.tools;
   const names = list.map((t) => t.name);
-  for (const n of ['lunggraph_explore', 'lunggraph_node', 'lunggraph_impact', 'lunggraph_affected', 'lunggraph_status', 'lunggraph_callers', 'lunggraph_callees', 'lunggraph_cycles', 'lunggraph_sync']) assert.ok(names.includes(n), n);
+  for (const n of ['lunggraph_explore', 'lunggraph_node', 'lunggraph_impact', 'lunggraph_affected', 'lunggraph_status', 'lunggraph_callers', 'lunggraph_callees', 'lunggraph_cycles', 'lunggraph_sync', 'lunggraph_export']) assert.ok(names.includes(n), n);
+  assert.equal(names.length, 10);
   for (const t of list) { assert.equal(t.inputSchema.type, 'object'); assert.ok(t.description.length > 20); }
 
+  const exp = await c.tool('lunggraph_export', { target: 'src/util.js', format: 'mermaid', depth: 1, limit: 10 });
+  assert.equal(exp.result.isError, false);
+  assert.match(text(exp), /^graph LR/);
+  assert.match(text(exp), /util\.js/);
+  const expJson = JSON.parse(text(await c.tool('lunggraph_export', { target: 'main', format: 'json', limit: 5 })));
+  assert.equal(expJson.level, 'symbol'); assert.ok(expJson.nodes.length <= 5 && expJson.nodes.length >= 2);
+  assert.equal((await c.tool('lunggraph_export', { format: 'xml' })).result.isError, true); // enum ผิด -> error ไทย ไม่ crash
+  assert.equal((await c.tool('lunggraph_export', { target: 'ไม่มีจริงเลย' })).result._meta.exitCode, 1);
   assert.match(text(await c.tool('lunggraph_status', {})), /ไฟล์ 15/);
   const ex = await c.tool('lunggraph_explore', { query: 'Service run', maxLines: 30 });
   assert.equal(ex.result.isError, false);

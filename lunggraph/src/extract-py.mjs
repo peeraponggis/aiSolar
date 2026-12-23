@@ -9,7 +9,9 @@ const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'py', 'ex
 export function extractPyBatch(files) {
   if (!files.length) return {};
   const input = JSON.stringify(files.map((f) => ({ path: f.rel, abs: f.abs })));
-  const candidates = process.platform === 'win32' ? ['py', 'python', 'python3'] : ['python3', 'python'];
+  // LUNGGRAPH_PY = บังคับคำสั่ง Python (ใช้ใน test จำลอง "ไม่มี Python"; ถ้าคำสั่งนั้นไม่มีจริงจะไม่ลองตัวอื่น)
+  const candidates = process.env.LUNGGRAPH_PY ? [process.env.LUNGGRAPH_PY]
+    : process.platform === 'win32' ? ['py', 'python', 'python3'] : ['python3', 'python'];
   let lastErr = null;
   for (const cmd of candidates) {
     const r = spawnSync(cmd, ['-I', SCRIPT], { input, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, windowsHide: true });

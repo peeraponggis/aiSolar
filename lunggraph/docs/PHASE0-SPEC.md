@@ -140,3 +140,6 @@ F:\LocalAI\lunggraph
 - ผลของ `affected` รวม call edge ข้ามไฟล์ด้วย (ไม่ใช่แค่ import) เพราะสคริปต์ HTML แบบ global เรียกข้ามไฟล์โดยไม่มี import
 - `cycles` default ดูเฉพาะ import edge ระดับไฟล์ (นิยามมาตรฐาน); วงจร call ระดับ symbol ต้องขอด้วย `--level symbol` (รวม mutual recursion ซึ่งอาจเป็นเรื่องปกติ)
 - resolve ทำทั้งกราฟทุกครั้งที่มีการเปลี่ยน (ง่ายและถูกต้อง) — ทำ incremental ใน P2 ถ้าจำเป็น
+
+## สถานะ P2 (อัปเดต T-003)
+ทำแล้ว: ชนิดตัวแปร JS/TS/Python, SQL, package exports/workspaces, export Mermaid/GraphML/JSON, diff ระหว่าง index, perf scan. ยังไม่ทำ: semantic search (embedding), incremental resolve, CSS-in-HTML. ดู `docs/PHASE2-RESULTS.md`

@@ -1,5 +1,16 @@
 # Change Log — lunggraph
 
+## [1.2.0] - 2026-12-23 — โดย ลุงพี
+
+- Phase 2: เพิ่มความแม่นยำชนิดตัวแปร/ตัวรับ — JSDoc `@param/@type/@returns/@typedef`, TypeScript annotation, Python annotation, `new`/return-type (conf 0.75–0.85, union 0.6) → resolve `x.method()` เป็นเมธอดของคลาสนั้นได้; `heuristic-method` บน pi-system ลดจาก 144 เหลือ 32 edge
+- รองรับ `.sql` เบื้องต้น (table/view/function/trigger/policy/index + FK/view-from/body/policy-on/index-on/trigger/dml/alter → ref edge) · pi-system 147 ไฟล์ (sql 42) / 1,389 symbol / 6,359 edge (call edge เดิมหาย 0 เพิ่ม 42, SQL ref 504)
+- รองรับ `package.json` `exports`/`imports`/`workspaces` + self-reference + `dist/build/lib/out → src`; `package.json`/`tsconfig`/`jsconfig` ถูก index เป็น `cfg`
+- คำสั่งใหม่: `export` (mermaid/graphml/json, `--out`), `diff --old <db> --new <db>` (exit 1 เมื่อต่าง) · MCP tool ที่ 10 `lunggraph_export`
+- ความทนทาน: Tarjan iterative (โซ่ 200,000 โหนด), ปิด DB ใน `finally` ทุกคำสั่ง/MCP, retry `.py` เมื่อไม่มี Python (`filesPyPending`), `callUnknown` แยกสาเหตุใน `status` (ไม่ทิ้งเงียบ), ไม่ทิ้ง `-shm`/`-wal` จากสคริปต์ bench/precision
+- Performance: คอมไพล์ ignore-glob ล่วงหน้า → auto-sync check 3,080 ไฟล์ 270–300 → 154–167 ms · design-auto 3,080 ไฟล์ init ~18–21 s · synthetic 10,000 ไฟล์ init ~7–10 s
+- ตรวจรับ: test 48/48 ผ่าน · precision ตรวจมือ 495 ตัวอย่าง (pi-system 308, design-auto 187) 0 wrong (ขอบล่าง Wilson ระบุใน RESULTS §3; 0 wrong ≠ 100%) · Verifier แยก session ตรวจ 1 รอบ → ผ่านแบบมีเงื่อนไข (แก้เอกสาร + สคริปต์แล้ว) · **schema 2 → 3: DB เก่าต้อง `init` ใหม่ / restart OpenCode**
+- เอกสาร: `docs\PHASE2-RESULTS.md`, `docs\PHASE2-PRECISION-EVIDENCE.json`, `docs\PHASE2-bench-latency.json`
+
 ## [1.1.0] - 2026-12-23 — โดย ลุงพี
 
 - Phase 1: MCP server แบบ stdio JSON-RPC 2.0 (`lunggraph mcp` / `src\mcp.mjs`) — 9 tools: `lunggraph_status`, `lunggraph_explore`, `lunggraph_node`, `lunggraph_callers`, `lunggraph_callees`, `lunggraph_impact`, `lunggraph_affected`, `lunggraph_cycles`, `lunggraph_sync` (ไม่มี dependency ใหม่, log ไป stderr เท่านั้น)

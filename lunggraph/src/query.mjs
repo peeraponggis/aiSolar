@@ -66,7 +66,7 @@ export function callers(db, symIds, { minConf = 0, limit = 200 } = {}) {
   const ph = symIds.map(() => '?').join(',');
   return db.prepare(`SELECT e.line, e.confidence, e.reason, e.src_file_id, e.src_symbol_id, e.dst_symbol_id, f.path AS src_path, s.qname AS src_qname, s.kind AS src_kind, s.line AS src_line
     FROM edges e JOIN files f ON f.id=e.src_file_id LEFT JOIN symbols s ON s.id=e.src_symbol_id
-    WHERE e.kind='call' AND e.resolved=1 AND e.dst_symbol_id IN (${ph}) AND e.confidence>=? ORDER BY f.path, e.line LIMIT ?`).all(...symIds, minConf, limit);
+    WHERE e.kind IN ('call','ref') AND e.resolved=1 AND e.dst_symbol_id IN (${ph}) AND e.confidence>=? ORDER BY f.path, e.line LIMIT ?`).all(...symIds, minConf, limit);
 }
 
 export function callees(db, symIds, { minConf = 0, limit = 200 } = {}) {
@@ -74,8 +74,8 @@ export function callees(db, symIds, { minConf = 0, limit = 200 } = {}) {
   const ph = symIds.map(() => '?').join(',');
   const resolved = db.prepare(`SELECT e.line, e.confidence, e.reason, e.dst_symbol_id, d.qname AS dst_qname, d.kind AS dst_kind, d.line AS dst_line, f.path AS dst_path
     FROM edges e JOIN symbols d ON d.id=e.dst_symbol_id JOIN files f ON f.id=d.file_id
-    WHERE e.kind='call' AND e.resolved=1 AND e.src_symbol_id IN (${ph}) AND e.confidence>=? ORDER BY e.line LIMIT ?`).all(...symIds, minConf, limit);
-  const unresolved = db.prepare(`SELECT e.line, e.name, e.reason FROM edges e WHERE e.kind='call' AND e.resolved=0 AND e.src_symbol_id IN (${ph}) ORDER BY e.line LIMIT ?`).all(...symIds, limit);
+    WHERE e.kind IN ('call','ref') AND e.resolved=1 AND e.src_symbol_id IN (${ph}) AND e.confidence>=? ORDER BY e.line LIMIT ?`).all(...symIds, minConf, limit);
+  const unresolved = db.prepare(`SELECT e.line, e.name, e.reason FROM edges e WHERE e.kind IN ('call','ref') AND e.resolved=0 AND e.src_symbol_id IN (${ph}) ORDER BY e.line LIMIT ?`).all(...symIds, limit);
   return { resolved, unresolved };
 }
 
@@ -84,7 +84,7 @@ export function impactOfSymbols(db, symIds, depth = 3, minConf = 0.8) {
   const visited = new Map(); // symId -> {depth}
   const modules = new Map(); // fileId -> {path, depth}
   let frontier = [...symIds]; const seeds = new Set(symIds);
-  const q = db.prepare(`SELECT e.src_symbol_id, e.src_file_id FROM edges e WHERE e.kind='call' AND e.resolved=1 AND e.dst_symbol_id=? AND e.confidence>=?`);
+  const q = db.prepare(`SELECT e.src_symbol_id, e.src_file_id FROM edges e WHERE e.kind IN ('call','ref') AND e.resolved=1 AND e.dst_symbol_id=? AND e.confidence>=?`);
   for (let d = 1; d <= depth && frontier.length; d++) {
     const next = [];
     for (const id of frontier) {
@@ -143,21 +143,30 @@ export function affected(db, root, fileSpecs, { filter = null, depth = Infinity,
   return { seeds: seeds.map((f) => f.path), missing, dependents: all, matched };
 }
 
-/** Tarjan SCC; คืนกลุ่มขนาด > 1 */
-function scc(nodes, adj) {
+/** Tarjan SCC แบบ iterative (ไม่ใช้ recursion — กราฟลึก/ยาวหลายหมื่นโหนดไม่ทำให้ stack overflow); คืนกลุ่มขนาด > 1 */
+export function scc(nodes, adj) {
   let index = 0; const idx = new Map(); const low = new Map(); const onStack = new Set(); const stack = []; const out = [];
-  function strong(v) {
-    idx.set(v, index); low.set(v, index); index++; stack.push(v); onStack.add(v);
-    for (const w of adj.get(v) ?? []) {
-      if (!idx.has(w)) { strong(w); low.set(v, Math.min(low.get(v), low.get(w))); } else if (onStack.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
-    }
-    if (low.get(v) === idx.get(v)) {
-      const comp = []; let w;
-      do { w = stack.pop(); onStack.delete(w); comp.push(w); } while (w !== v);
-      if (comp.length > 1) out.push(comp);
+  for (const root of nodes) {
+    if (idx.has(root)) continue;
+    idx.set(root, index); low.set(root, index); index++; stack.push(root); onStack.add(root);
+    const work = [[root, 0]]; // [โหนด, ตำแหน่งเพื่อนบ้านถัดไป]
+    while (work.length) {
+      const top = work[work.length - 1]; const v = top[0]; const nbrs = adj.get(v) ?? [];
+      if (top[1] < nbrs.length) {
+        const w = nbrs[top[1]++];
+        if (!idx.has(w)) { idx.set(w, index); low.set(w, index); index++; stack.push(w); onStack.add(w); work.push([w, 0]); }
+        else if (onStack.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
+      } else {
+        work.pop();
+        if (work.length) { const p = work[work.length - 1][0]; low.set(p, Math.min(low.get(p), low.get(v))); }
+        if (low.get(v) === idx.get(v)) {
+          const comp = []; let w;
+          do { w = stack.pop(); onStack.delete(w); comp.push(w); } while (w !== v);
+          if (comp.length > 1) out.push(comp);
+        }
+      }
     }
   }
-  for (const n of nodes) if (!idx.has(n)) strong(n);
   return out;
 }
 
@@ -196,8 +205,22 @@ export function statusInfo(db) {
     callEdgesResolved: n("SELECT COUNT(*) c FROM edges WHERE kind='call' AND resolved=1"),
     callEdgesUnresolved: n("SELECT COUNT(*) c FROM edges WHERE kind='call' AND resolved=0"),
     callsRaw: n('SELECT COUNT(*) c FROM calls'),
-    filesWithParseErrors: n('SELECT COUNT(*) c FROM files WHERE parse_errors>0 OR error IS NOT NULL'),
+    // call ที่ไม่เกิด edge (ไม่ใช่ unresolved edge) แยกสาเหตุ: local / external-package / common-method / unknown-receiver / typed-non-project ฯลฯ
+    callUnknown: callUnknownInfo(db),
+    refEdgesResolved: n("SELECT COUNT(*) c FROM edges WHERE kind='ref' AND resolved=1"),
+    refEdgesUnresolved: n("SELECT COUNT(*) c FROM edges WHERE kind='ref' AND resolved=0"),
+    typedReceiverEdges: n("SELECT COUNT(*) c FROM edges WHERE kind='call' AND reason IN ('jsdoc-type','ts-type','local-new','return-type','py-annotation','py-new','jsdoc-type-union','ts-type-union','local-new-union','return-type-union','py-annotation-union','py-new-union')"),
+    filesPyPending: n("SELECT COUNT(*) c FROM files WHERE error LIKE 'py-unavailable:%'"),
+    filesWithParseErrors: n("SELECT COUNT(*) c FROM files WHERE parse_errors>0 OR (error IS NOT NULL AND error NOT LIKE 'py-unavailable:%')"),
   };
+}
+
+function callUnknownInfo(db) {
+  try {
+    const r = db.prepare("SELECT value FROM meta WHERE key='call_unknown'").get();
+    const j = r ? JSON.parse(r.value) : null;
+    return j && typeof j === 'object' && j.byReason ? j : { total: 0, byReason: {} };
+  } catch { return { total: 0, byReason: {} }; }
 }
 
 export { projectRoot };

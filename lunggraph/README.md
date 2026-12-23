@@ -63,3 +63,6 @@ JSON-RPC 2.0 ผ่าน stdio ไม่มี dependency เพิ่ม · to
 - ไม่รองรับ `package.json` exports/imports/workspace alias, SQL, CSS-in-HTML (ยังไม่ทำใน P1)
 - resolve คำนวณทั้งกราฟใหม่ทุกครั้งที่มีไฟล์เปลี่ยน
 - ไฟล์ > 1 MB ถูกข้าม; `.env*`/คีย์/secret ไม่ถูกเก็บ; ไม่ execute โค้ดเป้าหมาย
+
+## Phase 2 (schema 3)
+ชนิดตัวแปร JSDoc/TS/Python/new/return-type, SQL ref edge, package.json exports/workspaces, `export` (mermaid/graphml/json) และ `diff --old --new`, MCP tool ที่ 10 `lunggraph_export`. DB schema 2 ต้อง `init` ใหม่. รายละเอียด/ตัวเลข/ข้อจำกัด: `docs/PHASE2-RESULTS.md`

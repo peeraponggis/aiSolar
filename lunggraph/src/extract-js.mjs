@@ -2,6 +2,7 @@
 // ใช้ TypeScript Compiler API แบบ parse-only (createSourceFile) — ไม่ execute โค้ดเป้าหมาย ไม่ทำ type-check
 import ts from 'typescript';
 import path from 'node:path';
+import { scanTypedefs } from './types.mjs';
 
 const SK = ts.SyntaxKind;
 const GLOBAL_OBJS = new Set(['window', 'globalThis', 'self']);
@@ -31,8 +32,9 @@ function scriptKind(fileName) {
  */
 export function extractJs(source, { fileName = 'x.js', lineOffset = 0 } = {}) {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
-  const R = { symbols: [], imports: [], exports: [], calls: [], parseErrors: sf.parseDiagnostics?.length ?? 0 };
+  const R = { symbols: [], imports: [], exports: [], calls: [], typeAliases: [], parseErrors: sf.parseDiagnostics?.length ?? 0 };
   const handledRequire = new Set();
+  try { R.typeAliases.push(...scanTypedefs(source)); } catch { /* ไม่ทำให้ extract ล้ม */ }
 
   const lineOf = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1 + lineOffset;
   const endOf = (n) => sf.getLineAndCharacterOfPosition(n.getEnd()).line + 1 + lineOffset;
@@ -43,8 +45,8 @@ export function extractJs(source, { fileName = 'x.js', lineOffset = 0 } = {}) {
     return null;
   };
 
-  function addSymbol(node, name, kind, { exported = false, parentIdx = null, qname = name, extendsName = null } = {}) {
-    R.symbols.push({ name, qname, kind, line: lineOf(node), endLine: endOf(node), exported: exported ? 1 : 0, parentIdx, extendsName });
+  function addSymbol(node, name, kind, { exported = false, parentIdx = null, qname = name, extendsName = null, retType = null } = {}) {
+    R.symbols.push({ name, qname, kind, line: lineOf(node), endLine: endOf(node), exported: exported ? 1 : 0, parentIdx, extendsName, retType });
     return R.symbols.length - 1;
   }
   const addExport = (exported, local) => R.exports.push({ exported, local });
@@ -118,13 +120,120 @@ export function extractJs(source, { fileName = 'x.js', lineOffset = 0 } = {}) {
     return h === 'this' || h === 'super' || h === '?' || h.startsWith('new ') ? false : isLocal(node, h);
   };
 
+  // ---------- ชนิดของตัวแปร/พารามิเตอร์ (JSDoc @param/@type · TS annotation · new X() · ผลลัพธ์ของฟังก์ชันที่มี @returns) ----------
+  const typeCache = new Map();
+  const typeText = (tn) => (tn ? tn.getText(sf).replace(/\s+/g, ' ') : null);
+  function paramType(p) {
+    if (!ts.isIdentifier(p.name)) return null;
+    if (p.type) return { text: typeText(p.type), src: 'ts' };
+    try {
+      const tag = ts.getJSDocParameterTags(p).find((t) => t.typeExpression?.type);
+      if (tag) return { text: typeText(tag.typeExpression.type), src: 'jsdoc' };
+    } catch { /* ข้าม */ }
+    return null;
+  }
+  function retTypeOf(fn) {
+    try {
+      if (fn.type) return typeText(fn.type);
+      const t = ts.getJSDocReturnType(fn);
+      return t ? typeText(t) : null;
+    } catch { return null; }
+  }
+  // ไม่มี @returns/annotation: ถ้าทุก `return` ของฟังก์ชัน (ไม่นับฟังก์ชันซ้อน) เป็น `return new X(...)` ชื่อ class เดียวกัน → ถือว่าคืน X
+  function inferRetFromBody(fn) {
+    if (!fn.body) return null;
+    if (!ts.isBlock(fn.body)) { const e = unwrap(fn.body); return ts.isNewExpression(e) && lastName(e.expression) ? lastName(e.expression) : null; }
+    const names = new Set(); let other = false; let count = 0;
+    // const x = new X(...) ที่ประกาศครั้งเดียวและไม่ถูก assign ใหม่ในฟังก์ชัน (สำหรับ `return x`)
+    const newVars = new Map(); const declCount = new Map(); const reassigned = new Set();
+    const scan = (n) => ts.forEachChild(n, (c) => {
+      if (ts.isBinaryExpression(c) && isAssignOp(c.operatorToken.kind) && ts.isIdentifier(c.left)) reassigned.add(c.left.text);
+      if (!ts.isFunctionLike(c) && !ts.isClassLike(c) && ts.isVariableDeclaration(c) && ts.isIdentifier(c.name)) {
+        declCount.set(c.name.text, (declCount.get(c.name.text) ?? 0) + 1);
+        const init = c.initializer ? unwrap(c.initializer) : null;
+        if (init && ts.isNewExpression(init) && lastName(init.expression)) newVars.set(c.name.text, lastName(init.expression));
+      }
+      scan(c);
+    });
+    scan(fn.body);
+    const walk = (n) => ts.forEachChild(n, (c) => {
+      if (ts.isFunctionLike(c) || ts.isClassLike(c)) return;
+      if (ts.isReturnStatement(c)) {
+        count++;
+        const e = c.expression ? unwrap(c.expression) : null;
+        const inner = e && ts.isAwaitExpression(e) ? null : e; // return await ... ไม่เดา
+        if (inner && ts.isNewExpression(inner) && lastName(inner.expression)) names.add(lastName(inner.expression));
+        else if (inner && ts.isIdentifier(inner) && newVars.has(inner.text) && declCount.get(inner.text) === 1 && !reassigned.has(inner.text)) names.add(newVars.get(inner.text));
+        else if (e) other = true;
+        return;
+      }
+      walk(c);
+    });
+    walk(fn.body);
+    return !other && count > 0 && names.size === 1 ? [...names][0] : null;
+  }
+  const lastName = (e) => { e = unwrap(e); if (ts.isIdentifier(e)) return e.text; if (ts.isPropertyAccessExpression(e)) return e.name.text; return null; };
+  function declType(decl) {
+    if (!ts.isIdentifier(decl.name)) return null;
+    if (decl.type) return { text: typeText(decl.type), src: 'ts' };
+    try { const jt = ts.getJSDocType(decl); if (jt) return { text: typeText(jt), src: 'jsdoc' }; } catch { /* ข้าม */ }
+    if (!decl.initializer) return null;
+    let init = unwrap(decl.initializer); let awaited = false;
+    if (ts.isAwaitExpression(init)) { awaited = true; init = unwrap(init.expression); }
+    if (ts.isNewExpression(init) && !awaited) { const n = lastName(init.expression); return n ? { text: n, src: 'new' } : null; }
+    if (ts.isCallExpression(init) && ts.isIdentifier(unwrap(init.expression))) return { text: unwrap(init.expression).text, src: awaited ? 'ret-await' : 'ret' };
+    return null;
+  }
+  const isAssignOp = (k) => k >= SK.FirstAssignment && k <= SK.LastAssignment;
+  function scopeTypes(scope) {
+    let m = typeCache.get(scope);
+    if (m) return m;
+    m = new Map(); typeCache.set(scope, m);
+    const paramNames = new Set();
+    if (scope.kind !== SK.SourceFile) for (const p of scope.parameters ?? []) { if (ts.isIdentifier(p.name)) paramNames.add(p.name.text); const t = paramType(p); if (t) m.set(p.name.text, t); }
+    const body = scope.kind === SK.SourceFile ? scope : scope.body;
+    if (!body) return m;
+    const cand = new Map(); const declCount = new Map(); const reassigned = new Set();
+    const scanAssign = (n) => {
+      if (ts.isBinaryExpression(n) && isAssignOp(n.operatorToken.kind) && ts.isIdentifier(n.left)) reassigned.add(n.left.text);
+      ts.forEachChild(n, scanAssign);
+    };
+    const walk = (n) => ts.forEachChild(n, (c) => {
+      if (ts.isFunctionLike(c) || ts.isClassDeclaration(c)) return;
+      if (ts.isVariableDeclaration(c) && ts.isIdentifier(c.name)) {
+        declCount.set(c.name.text, (declCount.get(c.name.text) ?? 0) + 1);
+        const t = declType(c);
+        if (t) cand.set(c.name.text, { ...t, isConst: !!(ts.getCombinedNodeFlags(c) & ts.NodeFlags.Const) });
+      }
+      walk(c);
+    });
+    walk(body); scanAssign(body);
+    for (const pn of paramNames) { if (declCount.get(pn)) m.delete(pn); } // พารามิเตอร์ถูกประกาศทับ (block-scoped) = ไม่แน่ใจ ไม่ใช้ชนิด
+    for (const [name, t] of cand) {
+      if (declCount.get(name) !== 1 || paramNames.has(name)) continue; // ประกาศซ้ำ/ทับพารามิเตอร์ = ไม่แน่ใจ
+      if ((t.src === 'new' || t.src === 'ret' || t.src === 'ret-await') && !t.isConst && reassigned.has(name)) continue; // ถูก assign ใหม่ = ชนิดอาจเปลี่ยน
+      m.set(name, { text: t.text, src: t.src });
+    }
+    return m;
+  }
+  /** ชนิดของตัวแปรภายใน (พารามิเตอร์/ตัวแปรที่ประกาศในขอบเขตใกล้สุดที่มีชื่อนี้) หรือ null */
+  function typeOfLocal(node, name) {
+    for (let p = node.parent; p; p = p.parent) {
+      if (p.kind === SK.SourceFile || (ts.isFunctionLike(p) && p.body !== undefined)) if (scopeLocals(p).has(name)) return scopeTypes(p).get(name) ?? null;
+    }
+    return null;
+  }
+
   function recordCall(calleeExpr, node, ctx) {
     const c = unwrap(calleeExpr);
     if (!c) return;
     if (ts.isIdentifier(c)) R.calls.push({ callerIdx: ctx.sym, name: c.text, qualifier: null, line: lineOf(node), local: isLocal(node, c.text) });
     else if (ts.isPropertyAccessExpression(c)) {
       const q = chainText(c.expression) ?? '?';
-      R.calls.push({ callerIdx: ctx.sym, name: c.name.text, qualifier: q, line: lineOf(node), local: headLocal(node, q) });
+      const local = headLocal(node, q);
+      const call = { callerIdx: ctx.sym, name: c.name.text, qualifier: q, line: lineOf(node), local };
+      if (local && !q.includes('.') && q !== '?' && !q.startsWith('new ')) { const t = typeOfLocal(node, q); if (t) { call.recvType = t.text; call.recvSrc = t.src; } }
+      R.calls.push(call);
     }
   }
 
@@ -152,11 +261,11 @@ export function extractJs(source, { fileName = 'x.js', lineOffset = 0 } = {}) {
       if (ts.isMethodDeclaration(m) || ts.isGetAccessor(m) || ts.isSetAccessor(m) || ts.isConstructorDeclaration(m)) {
         const mn = ts.isConstructorDeclaration(m) ? 'constructor' : memberName(m.name);
         if (!mn) { visitChildren(m, { sym: idx, depth: 1 }); continue; }
-        const mi = addSymbol(m, mn, 'method', { parentIdx: idx, qname: `${name}.${mn}` });
+        const mi = addSymbol(m, mn, 'method', { parentIdx: idx, qname: `${name}.${mn}`, retType: retTypeOf(m) });
         if (m.body) visit(m.body, { sym: mi, depth: 1 });
       } else if (ts.isPropertyDeclaration(m) && m.initializer && isFn(unwrap(m.initializer)) && memberName(m.name)) {
         const mn = memberName(m.name);
-        const mi = addSymbol(m, mn, 'method', { parentIdx: idx, qname: `${name}.${mn}` });
+        const mi = addSymbol(m, mn, 'method', { parentIdx: idx, qname: `${name}.${mn}`, retType: retTypeOf(unwrap(m.initializer)) ?? retTypeOf(m) });
         visit(unwrap(m.initializer).body, { sym: mi, depth: 1 });
       } else visit(m, { sym: idx, depth: 1 });
     }
@@ -165,7 +274,7 @@ export function extractJs(source, { fileName = 'x.js', lineOffset = 0 } = {}) {
 
   // ---------- function symbol (helper) ----------
   function handleFnValue(node, fnNode, name, exported, ctx, qname = name, parentIdx = null, kind = 'function') {
-    const idx = addSymbol(node, name, kind, { exported, qname, parentIdx });
+    const idx = addSymbol(node, name, kind, { exported, qname, parentIdx, retType: retTypeOf(fnNode) ?? (node !== fnNode ? retTypeOf(node) : null) ?? inferRetFromBody(fnNode) });
     if (fnNode.body) visit(fnNode.body, { sym: idx, depth: 1 });
     for (const p of fnNode.parameters ?? []) visit(p, { sym: idx, depth: 1 });
     return idx;
@@ -358,6 +467,11 @@ export function extractJs(source, { fileName = 'x.js', lineOffset = 0 } = {}) {
         visitChildren(node, ctx);
         return;
       }
+      case SK.TypeAliasDeclaration: {
+        // type Foo = Bar  → alias ให้ resolver ตามไปยัง class จริง (เฉพาะชนิดที่เป็นชื่ออ้างอิง ไม่ใช่ object literal)
+        if (ctx.depth === 0 && node.type && !ts.isTypeLiteralNode(node.type)) R.typeAliases.push({ name: node.name.text, target: typeText(node.type) });
+        return;
+      }
       case SK.ArrowFunction:
       case SK.FunctionExpression:
         visitChildren(node, { sym: ctx.sym, depth: 1 });
@@ -373,7 +487,7 @@ export function extractJs(source, { fileName = 'x.js', lineOffset = 0 } = {}) {
 
 /** แยก <script> ใน HTML: inline → parse, src → import ชนิด script */
 export function extractHtml(source) {
-  const R = { symbols: [], imports: [], exports: [], calls: [], parseErrors: 0 };
+  const R = { symbols: [], imports: [], exports: [], calls: [], typeAliases: [], parseErrors: 0 };
   const re = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
   let m;
   while ((m = re.exec(source))) {
@@ -389,7 +503,7 @@ export function extractHtml(source) {
     const sub = extractJs(m[2], { fileName: 'inline.js', lineOffset });
     for (const s of sub.symbols) { s.parentIdx = s.parentIdx == null ? null : s.parentIdx + base; R.symbols.push(s); }
     for (const c of sub.calls) { R.calls.push({ ...c, callerIdx: c.callerIdx == null ? null : c.callerIdx + base }); }
-    R.imports.push(...sub.imports); R.exports.push(...sub.exports);
+    R.imports.push(...sub.imports); R.exports.push(...sub.exports); R.typeAliases.push(...sub.typeAliases);
     R.parseErrors += sub.parseErrors;
   }
   return R;

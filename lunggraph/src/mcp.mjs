@@ -123,6 +123,24 @@ export const TOOLS = [
     map: (a) => ({ cmd: 'cycles', pos: [], opts: { level: a.level ?? 'file', limit: a.limit ?? 20 } }),
   },
   {
+    name: 'lunggraph_export',
+    description: 'ส่งออกกราฟย่อยเป็น Mermaid (ค่าเริ่มต้น แปะใน markdown ได้) / GraphML / JSON: target = ไฟล์หรือ symbol (เพื่อนบ้านตาม depth) หรือเว้นว่าง = ทั้งโปรเจกต์ระดับไฟล์ (เลือกโหนดที่ edge มากสุดก่อน). '
+      + 'จำกัดจำนวนโหนดด้วย limit (แจ้งจำนวนที่ถูกตัด). ' + RULES,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: str('ไฟล์หรือ symbol (path/ไฟล์ | ชื่อ | Class.method | path:symbol); ว่าง = ทั้งโปรเจกต์'),
+        format: { type: 'string', enum: ['mermaid', 'graphml', 'json'], description: 'default mermaid' },
+        level: { type: 'string', enum: ['file', 'symbol'], description: 'default: symbol ถ้า target เป็น symbol ไม่งั้น file' },
+        depth: int('ความลึกรอบ target (default 2)', 1, 6),
+        limit: int('จำนวนโหนดสูงสุด (default 40)', 1, 300),
+        minConf: num('ซ่อน edge ที่ conf ต่ำกว่านี้ (default 0)', 0, 1),
+      },
+      additionalProperties: false,
+    },
+    map: (a) => ({ cmd: 'export', pos: a.target ? [a.target] : [], opts: { format: a.format ?? 'mermaid', ...(a.level ? { level: a.level } : {}), depth: a.depth ?? 2, limit: a.limit ?? 40, 'min-conf': a.minConf ?? 0 } }),
+  },
+  {
     name: 'lunggraph_sync',
     description: 'อัปเดต index (incremental ตาม hash/mtime; full=true = ทำใหม่ทั้งหมดของโปรเจกต์เดิม). ปกติไม่ต้องเรียกเพราะทุก tool ทำ auto-sync อยู่แล้ว. เขียนเฉพาะฐานข้อมูล index ไม่แตะซอร์ส.',
     inputSchema: { type: 'object', properties: { full: { type: 'boolean', description: 'ทำใหม่ทั้งหมด' } }, additionalProperties: false },
