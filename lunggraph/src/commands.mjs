@@ -1,7 +1,7 @@
 // คำสั่งของ CLI — แต่ละคำสั่งคืน { text, json, exitCode } ให้ cli.mjs พิมพ์
 import fs from 'node:fs';
 import path from 'node:path';
-import { openDb, resolveDbPath, getMeta } from './db.mjs';
+import { openDb, resolveDbPath, getMeta, isLockError, busyTimeoutMs } from './db.mjs';
 import { initProject, syncProject, checkStale, projectRoot } from './sync.mjs';
 import * as Q from './query.mjs';
 import { die, VERSION, SCHEMA_VERSION } from './util.mjs';
@@ -15,7 +15,52 @@ function open(opts) {
   const dbFile = resolveDbPath({ db: opts.db, root: opts.root });
   const db = openDb(dbFile);
   const root = opts.root ? path.resolve(opts.root) : projectRoot(db);
+  if (opts['auto-sync']) autoSyncIfStale(db, root, opts);
   return { db, dbFile, root };
+}
+
+/** Auto-sync: เช็ก size/mtime แบบเร็ว (ไม่อ่านไฟล์); ถ้ามีไฟล์เปลี่ยน/ใหม่/ลบ จึง incremental sync ก่อนตอบ */
+function autoSyncIfStale(db, root, opts) {
+  const t0 = performance.now();
+  const s = checkStale(db, root);
+  const info = { checked: true, checkMs: Math.round(performance.now() - t0), added: s.added, changed: s.changed, removed: s.removed, synced: false };
+  if (s.stale) {
+    try {
+      const st = syncProject(db, root);
+      info.synced = true; info.syncMs = st.ms; info.added = st.added; info.changed = st.changed; info.removed = st.removed;
+    } catch (e) {
+      if (!isLockError(e)) throw e;
+      // โปรเซสอื่นถือ lock เขียน DB อยู่เกิน busy_timeout: ไม่ล้ม — ข้าม sync แล้วตอบจาก index เดิม (SQLite rollback ให้แล้ว) พร้อมเตือน stale
+      info.synced = false; info.skipped = 'locked'; info.stale = { added: s.added, changed: s.changed, removed: s.removed };
+      opts._warn = `⚠ auto-sync ข้ามไป: ฐานข้อมูล index ถูกล็อกโดยโปรเซสอื่น (รอ ${busyTimeoutMs()} ms แล้ว) — ตอบจาก index เดิม อาจ stale (ไฟล์ใหม่ ${s.added} · เปลี่ยน ${s.changed} · ลบ ${s.removed}) ลองใหม่ภายหลังหรือรัน \`lunggraph sync\``;
+    }
+  }
+  opts._autoSync = info;
+  opts['no-check'] = true; // ไม่ต้องเตือน stale ซ้ำ
+}
+
+function lockedMessage() {
+  return `ฐานข้อมูล index ถูกล็อกโดยโปรเซสอื่น (รอ ${busyTimeoutMs()} ms แล้ว) — ลองใหม่อีกครั้งภายหลัง หรือตรวจว่ามีคำสั่ง sync/init ค้างอยู่`;
+}
+
+/** เรียกคำสั่งแบบ in-process (ใช้ร่วมกันระหว่าง CLI และ MCP) — แนบสถานะ auto-sync ไปกับผลลัพธ์ */
+export function runCommand(name, opts, pos = []) {
+  const fn = { init: cmdInit, sync: cmdSync, status: cmdStatus, explore: cmdExplore, node: cmdNode, callers: cmdCallers, callees: cmdCallees,
+    impact: cmdImpact, affected: cmdAffected, cycles: cmdCycles }[name];
+  if (!fn) die(`ไม่รู้จักคำสั่ง ${name}`);
+  let r;
+  try { r = fn(opts, pos); } catch (e) {
+    if (isLockError(e)) die(lockedMessage(), 2); // ไม่ปล่อย stack trace ของ SQLite ออกไป
+    throw e;
+  }
+  const a = opts._autoSync;
+  if (opts._warn) r.stderr = [opts._warn, r.stderr].filter(Boolean).join('\n');
+  if (a) {
+    r.autoSync = a;
+    if (a.synced) r.text = `🔄 auto-sync: เพิ่ม ${a.added} · เปลี่ยน ${a.changed} · ลบ ${a.removed} (${a.syncMs} ms)\n${r.text ?? ''}`;
+    if (r.json && typeof r.json === 'object' && !Array.isArray(r.json)) r.json.autoSync = a;
+  }
+  return r;
 }
 
 function staleLine(db, root, opts) {
@@ -292,14 +337,18 @@ export function cmdAffected(opts, pos) {
   const r = Q.affected(db, root, files, { filter: opts.filter ?? null, depth: num(opts.depth, Infinity), minConf });
   const stale = staleLine(db, root, opts);
   db.close();
-  const text = r.matched.map((f) => f.path).join('\n');
+  const limit = opts.limit === undefined ? 500 : Number(opts.limit); if (!Number.isInteger(limit) || limit < 1) die('--limit ต้องเป็นจำนวนเต็ม ≥ 1', 2); // เพดานจำนวนไฟล์ที่แสดง (MCP default 100) — ส่วนที่ถูกตัดแจ้งทาง stderr เพื่อไม่ปน output ที่ pipe ต่อ
+  const shown = r.matched.slice(0, limit);
+  const truncated = r.matched.length - shown.length;
+  const text = shown.map((f) => f.path).join('\n');
   const err = [];
+  if (truncated > 0) err.push(`… ตัดผล: แสดง ${shown.length} จาก ${r.matched.length} ไฟล์ (อีก ${truncated} — เพิ่ม --limit)`);
   if (r.missing.length) err.push(`⚠ ไม่พบในดัชนี: ${r.missing.join(', ')}`);
   // ไม่พบ seed เลยสักไฟล์ = ผลไม่มีความหมาย (อาจพิมพ์ path ผิด/ยังไม่ sync) → exit 1; ถ้าพบบางไฟล์ ยังคง exit 0 ตามเดิม
   const noSeed = r.seeds.length === 0;
   if (noSeed) err.push('ไม่พบไฟล์ที่ระบุในดัชนีเลย — ตรวจ path หรือรัน `lunggraph sync`');
   if (stale) err.push(stale);
-  return { text, stderr: err.join('\n'), exitCode: noSeed ? 1 : 0, json: { seeds: r.seeds, missing: r.missing, minConf, filter: opts.filter ?? 'auto-test', affected: r.matched.map((f) => f.path), dependents: r.dependents, stale: !!stale } };
+  return { text, stderr: err.join('\n'), exitCode: noSeed ? 1 : 0, json: { seeds: r.seeds, missing: r.missing, minConf, filter: opts.filter ?? 'auto-test', affected: shown.map((f) => f.path), total: r.matched.length, truncated, dependents: r.dependents.slice(0, limit), dependentsTotal: r.dependents.length, stale: !!stale } };
 }
 
 export function cmdCycles(opts) {
@@ -308,8 +357,13 @@ export function cmdCycles(opts) {
   if (!['file', 'symbol'].includes(level)) die('--level ต้องเป็น file หรือ symbol');
   const cs = Q.cycles(db, level);
   db.close();
+  const limit = opts.limit === undefined ? 20 : Number(opts.limit); if (!Number.isInteger(limit) || limit < 1) die('--limit ต้องเป็นจำนวนเต็ม ≥ 1', 2); const perGroup = 30; // เพดาน: จำนวนกลุ่มที่แสดง + สมาชิกต่อกลุ่ม
+  const shownGroups = cs.slice(0, limit);
   const lines = cs.length
-    ? [`พบวงจร (cycle) ${cs.length} กลุ่ม [${level}]:`, ...cs.flatMap((c, i) => [`  #${i + 1} (${c.length} รายการ)`, ...c.map((p) => `    - ${p}`)])]
+    ? [`พบวงจร (cycle) ${cs.length} กลุ่ม [${level}]${cs.length > shownGroups.length ? ` — แสดง ${shownGroups.length} กลุ่มแรก` : ''}:`,
+      ...shownGroups.flatMap((c, i) => [`  #${i + 1} (${c.length} รายการ)`, ...c.slice(0, perGroup).map((p) => `    - ${p}`),
+        ...(c.length > perGroup ? [`    … อีก ${c.length - perGroup} รายการ`] : [])]),
+      ...(cs.length > shownGroups.length ? [`… ตัดผล: อีก ${cs.length - shownGroups.length} กลุ่ม (เพิ่ม --limit)`] : [])]
     : [`ไม่พบ cycle [${level}]`];
-  return { text: lines.join('\n'), json: { level, count: cs.length, cycles: cs }, exitCode: cs.length ? 1 : 0 };
+  return { text: lines.join('\n'), json: { level, count: cs.length, truncatedGroups: cs.length - shownGroups.length, cycles: shownGroups.map((c) => c.slice(0, perGroup)) }, exitCode: cs.length ? 1 : 0 };
 }

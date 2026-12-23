@@ -130,6 +130,8 @@ F:\LocalAI\lunggraph
 **P1:** MCP server (เครื่องมือ `lunggraph_explore/node/impact/affected` ตามแบบ `ascs-control`) · auto-sync (watch หรือ hook ก่อน query) · `package.json` exports/workspace · ตัวชี้วัดคุณภาพ resolve (precision จากชุดตัวอย่างที่ตรวจมือ) · รองรับ SQL/CSS-in-HTML เบื้องต้น · วัด token ที่ประหยัดได้จริงเทียบเปิดไฟล์เอง
 เกณฑ์ผ่าน: ผู้ช่วย AI ใช้ผ่าน MCP ตอบคำถามโครงสร้างบน pi-system ได้โดยไม่เปิดไฟล์เต็ม · latency query < 1 วินาที
 
+> **สถานะ P1 (23 ธ.ค. 2569): ผ่าน Verifier 3 รอบ + ต่อ OpenCode แล้ว (โปรแกรม 1.1.0)** — ทำแล้ว: MCP server stdio + 9 tools (`docs/PHASE1-MCP.md`), auto-sync ก่อน query (MCP/CLI `--auto-sync`), busy_timeout + `BEGIN IMMEDIATE` กัน DB ล็อก, วัด precision ด้วยการตรวจมือ + ปรับ `heuristic-method` ให้ต้อง "เข้าถึงได้ทาง import", วัด context เทียบ grep, วัด latency (MCP median 11–36 ms · CLI 214–492 ms · auto-sync หลังแก้ไฟล์ ~185 ms บน pi-system), ต่อ config `"lunggraph"` ใน `opencode.json` แล้วและเรียก `lunggraph_status` ผ่าน OpenCode ได้จริง — ผลทั้งหมดใน `docs/PHASE1-RESULTS.md` · **ยังไม่ทำ:** `package.json` exports/workspace, SQL/CSS-in-HTML, วัดกับ repo หลายพันไฟล์
+
 **P2:** semantic search (embedding) เป็นตัวเลือก · ภาษาเพิ่ม (ตามความจำเป็นของโปรเจกต์) · incremental resolve (ไม่ทำใหม่ทั้งกราฟ) · export กราฟ (GraphML/Mermaid) · เปรียบเทียบ graph ระหว่าง commit
 เกณฑ์ผ่าน: ลุงพีอนุมัติหลังทบทวนผล P1
 

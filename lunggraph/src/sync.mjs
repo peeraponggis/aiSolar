@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openDb, tx, deleteFileData, nameTokens, setMeta, getMeta } from './db.mjs';
+import { openDb, busyTimeoutMs, tx, deleteFileData, nameTokens, setMeta, getMeta } from './db.mjs';
 import { scanFiles } from './scan.mjs';
 import { extractJs, extractHtml } from './extract-js.mjs';
 import { extractPyBatch } from './extract-py.mjs';
@@ -104,6 +104,7 @@ export function assertReplaceableDb(dbFile) {
   let probe = null;
   try {
     probe = new DatabaseSync(dbFile, { readOnly: true });
+    probe.exec(`PRAGMA busy_timeout=${busyTimeoutMs()}`);
     const tbl = new Set(probe.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name));
     ok = ['meta', 'files', 'symbols', 'edges'].every((t) => tbl.has(t))
       && !!probe.prepare("SELECT value FROM meta WHERE key='schema_version'").get();

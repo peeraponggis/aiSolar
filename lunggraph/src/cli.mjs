@@ -2,6 +2,7 @@
 // LungGraph CLI — Phase 0 prototype
 import { parseArgs } from 'node:util';
 import * as C from './commands.mjs';
+import { startMcp } from './mcp.mjs';
 import { VERSION } from './util.mjs';
 
 // node:sqlite อาจพิมพ์ ExperimentalWarning ในบางเวอร์ชัน — ปิดเพื่อไม่ให้ปน output
@@ -21,18 +22,19 @@ const HELP = `LungGraph ${VERSION} — code knowledge graph (local, ไม่ ex
   impact <symbol|file>   ผลกระทบย้อนกลับ [--depth N] (default 3)
   affected <ไฟล์...>     ไฟล์ test ที่ได้รับผลกระทบ [--stdin] [--filter <glob>]
   cycles                 หาวงจร dependency [--level file|symbol] (พบ cycle -> exit 1)
+  mcp                    เปิด MCP server (stdio) [--db <path>] [--root <dir>] [--no-auto-sync]
 
-ตัวเลือกร่วม: --db <path> (หรือ env LUNGGRAPH_DB) · --root <dir> · --json · --limit N · --max-lines N · --min-conf 0..1 · --no-check
+ตัวเลือกร่วม: --db <path> (หรือ env LUNGGRAPH_DB) · --root <dir> · --json · --limit N · --max-lines N · --min-conf 0..1 · --no-check · --auto-sync (เช็กไฟล์เปลี่ยนแล้ว sync ก่อนตอบ)
 exit code: 0 สำเร็จ · 1 ไม่พบผล/พบ cycle · 2 ใช้ผิด/ยังไม่ init`;
 
 const options = {
   db: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' }, depth: { type: 'string' }, limit: { type: 'string' },
   'max-lines': { type: 'string' }, 'snippet-lines': { type: 'string' }, filter: { type: 'string' }, stdin: { type: 'boolean' },
   lines: { type: 'string' }, 'min-conf': { type: 'string' }, level: { type: 'string' }, full: { type: 'boolean' },
-  'no-check': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
+  'no-check': { type: 'boolean' }, 'auto-sync': { type: 'boolean' }, 'no-auto-sync': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 };
 const COMMANDS = { init: C.cmdInit, sync: C.cmdSync, status: C.cmdStatus, explore: C.cmdExplore, node: C.cmdNode, callers: C.cmdCallers,
-  callees: C.cmdCallees, impact: C.cmdImpact, affected: C.cmdAffected, cycles: C.cmdCycles };
+  callees: C.cmdCallees, impact: C.cmdImpact, affected: C.cmdAffected, cycles: C.cmdCycles, mcp: null };
 
 function main() {
   let parsed;
@@ -42,13 +44,14 @@ function main() {
   const { values: opts, positionals } = parsed;
   if (opts.version) { console.log(VERSION); return 0; }
   const [cmd, ...pos] = positionals;
-  if (opts.help || !cmd || !COMMANDS[cmd]) {
-    const known = cmd && !COMMANDS[cmd];
+  if (opts.help || !cmd || !(cmd in COMMANDS)) {
+    const known = cmd && !(cmd in COMMANDS);
     (known ? process.stderr : process.stdout).write((known ? `ไม่รู้จักคำสั่ง "${cmd}"\n\n` : '') + HELP + '\n');
     return known ? 2 : 0;
   }
+  if (cmd === 'mcp') { startMcp({ db: opts.db, root: opts.root, autoSync: !opts['no-auto-sync'] }); return undefined; }
   try {
-    const r = COMMANDS[cmd](opts, pos);
+    const r = C.runCommand(cmd, opts, pos);
     if (opts.json) process.stdout.write(JSON.stringify(r.json, null, 2) + '\n');
     else if (r.text) process.stdout.write(r.text + '\n');
     if (r.stderr) process.stderr.write(r.stderr + '\n');
@@ -59,4 +62,5 @@ function main() {
   }
 }
 
-process.exitCode = main();
+const code = main();
+if (code !== undefined) process.exitCode = code;

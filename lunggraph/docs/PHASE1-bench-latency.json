@@ -1,0 +1,182 @@
+{
+  "db": "F:\\LocalAI\\lunggraph\\.cache\\p1-pi.db",
+  "runs": 7,
+  "node": "v26.5.0",
+  "mcp": [
+    {
+      "label": "status",
+      "firstMs": 43.7,
+      "medianMs": 24.9,
+      "maxMs": 29.6,
+      "autoSyncCheckMedianMs": 11,
+      "outputBytes": 519
+    },
+    {
+      "label": "explore \"round2 formula\"",
+      "firstMs": 40.9,
+      "medianMs": 36.2,
+      "maxMs": 42,
+      "autoSyncCheckMedianMs": 9,
+      "outputBytes": 3296
+    },
+    {
+      "label": "explore \"pick won quote\"",
+      "firstMs": 34,
+      "medianMs": 32.1,
+      "maxMs": 35.9,
+      "autoSyncCheckMedianMs": 10,
+      "outputBytes": 2912
+    },
+    {
+      "label": "node computeRow",
+      "firstMs": 16.5,
+      "medianMs": 13,
+      "maxMs": 14.6,
+      "autoSyncCheckMedianMs": 9,
+      "outputBytes": 1898
+    },
+    {
+      "label": "callers round2",
+      "firstMs": 12.8,
+      "medianMs": 13.1,
+      "maxMs": 15.6,
+      "autoSyncCheckMedianMs": 9,
+      "outputBytes": 1497
+    },
+    {
+      "label": "callees getClient",
+      "firstMs": 15.2,
+      "medianMs": 13.8,
+      "maxMs": 17.6,
+      "autoSyncCheckMedianMs": 11,
+      "outputBytes": 159
+    },
+    {
+      "label": "impact formula.js (file)",
+      "firstMs": 12.3,
+      "medianMs": 18.9,
+      "maxMs": 22.8,
+      "autoSyncCheckMedianMs": 13,
+      "outputBytes": 1040
+    },
+    {
+      "label": "impact round2 (symbol)",
+      "firstMs": 30.5,
+      "medianMs": 18,
+      "maxMs": 24.7,
+      "autoSyncCheckMedianMs": 10,
+      "outputBytes": 3200
+    },
+    {
+      "label": "affected formula.js",
+      "firstMs": 12.4,
+      "medianMs": 12.4,
+      "maxMs": 13.8,
+      "autoSyncCheckMedianMs": 8,
+      "outputBytes": 429
+    },
+    {
+      "label": "cycles",
+      "firstMs": 12,
+      "medianMs": 11.6,
+      "maxMs": 14.5,
+      "autoSyncCheckMedianMs": 8,
+      "outputBytes": 28
+    }
+  ],
+  "cli": [
+    {
+      "label": "status",
+      "medianMs": 338,
+      "maxMs": 344.3
+    },
+    {
+      "label": "explore \"round2 formula\"",
+      "medianMs": 367.6,
+      "maxMs": 492
+    },
+    {
+      "label": "explore \"pick won quote\"",
+      "medianMs": 245.6,
+      "maxMs": 245.8
+    },
+    {
+      "label": "node computeRow",
+      "medianMs": 213.6,
+      "maxMs": 218.7
+    },
+    {
+      "label": "callers round2",
+      "medianMs": 220.9,
+      "maxMs": 222.7
+    },
+    {
+      "label": "callees getClient",
+      "medianMs": 216.2,
+      "maxMs": 224.9
+    },
+    {
+      "label": "impact formula.js (file)",
+      "medianMs": 226.4,
+      "maxMs": 307.3
+    },
+    {
+      "label": "impact round2 (symbol)",
+      "medianMs": 344.1,
+      "maxMs": 360.1
+    },
+    {
+      "label": "affected formula.js",
+      "medianMs": 333.3,
+      "maxMs": 350.6
+    },
+    {
+      "label": "cycles",
+      "medianMs": 355.2,
+      "maxMs": 388.1
+    }
+  ],
+  "changeBench": {
+    "unchangedMs": 41.3,
+    "firstCallAfterEditMs": 185.5,
+    "autoSync": {
+      "checked": true,
+      "checkMs": 11,
+      "added": 0,
+      "changed": 1,
+      "removed": 0,
+      "synced": true,
+      "syncMs": 161
+    },
+    "foundNewSymbol": true,
+    "nextCallMs": 19.4,
+    "nextCallSynced": false,
+    "editThenStatus": [
+      {
+        "synced": true,
+        "checkMs": 11,
+        "syncMs": 114
+      },
+      {
+        "synced": true,
+        "checkMs": 12,
+        "syncMs": 113
+      },
+      {
+        "synced": true,
+        "checkMs": 9,
+        "syncMs": 94
+      },
+      {
+        "synced": true,
+        "checkMs": 9,
+        "syncMs": 92
+      },
+      {
+        "synced": true,
+        "checkMs": 8,
+        "syncMs": 85
+      }
+    ]
+  }
+}

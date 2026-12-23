@@ -1,0 +1,351 @@
+{
+  "db": "F:\\LocalAI\\lunggraph\\.cache\\p1-pi.db",
+  "root": "F:\\enterprise\\picode\\pi-system",
+  "indexedFiles": 103,
+  "assumption": "estTokens = chars/4 (หยาบ ไม่ใช่ token ที่เรียกเก็บจริง); baseline ค้นเฉพาะไฟล์ที่ index (ไม่รวม dist_pages) จึงเป็นคุณต่อ baseline; ผล grep ตัดบรรทัดละไม่เกิน 240 ตัวอักษร (ค่าไม่ตัดอยู่ใน uncapped/*Uncapped)",
+  "rows": [
+    {
+      "id": "Q1",
+      "question": "round2 อยู่ที่ไหน ใครเรียกบ้าง",
+      "lgCalls": [
+        "lunggraph_explore {\"query\":\"round2\"}"
+      ],
+      "lg": {
+        "chars": 1990,
+        "lines": 51,
+        "estTokens": 498
+      },
+      "grepOnly": {
+        "chars": 12370,
+        "lines": 132,
+        "hitFiles": 17
+      },
+      "baselineLow": {
+        "chars": 48263,
+        "lines": 1101,
+        "estTokens": 12066
+      },
+      "baselineHigh": {
+        "chars": 275792,
+        "lines": 6268,
+        "estTokens": 68948
+      },
+      "uncapped": {
+        "grepChars": 12370,
+        "lowChars": 48263,
+        "highChars": 275792,
+        "longestGrepLine": 169
+      },
+      "ratioVsLow": 24.3,
+      "ratioVsHigh": 138.6,
+      "lgContainsKeyFacts": true,
+      "note": null
+    },
+    {
+      "id": "Q2",
+      "question": "computeRow ทำอะไร และเรียกฟังก์ชันอะไรต่อ",
+      "lgCalls": [
+        "lunggraph_node {\"target\":\"computeRow\"}"
+      ],
+      "lg": {
+        "chars": 1588,
+        "lines": 34,
+        "estTokens": 397
+      },
+      "grepOnly": {
+        "chars": 1694,
+        "lines": 19,
+        "hitFiles": 5
+      },
+      "baselineLow": {
+        "chars": 6909,
+        "lines": 179,
+        "estTokens": 1728
+      },
+      "baselineHigh": {
+        "chars": 125499,
+        "lines": 3115,
+        "estTokens": 31375
+      },
+      "uncapped": {
+        "grepChars": 1694,
+        "lowChars": 6909,
+        "highChars": 125499,
+        "longestGrepLine": 113
+      },
+      "ratioVsLow": 4.4,
+      "ratioVsHigh": 79,
+      "lgContainsKeyFacts": true,
+      "note": null
+    },
+    {
+      "id": "Q3",
+      "question": "แก้ pi_boq_app/web/js/formula.js แล้วต้องรัน test ไหน",
+      "lgCalls": [
+        "lunggraph_affected {\"files\":[\"pi_boq_app/web/js/formula.js\"]}"
+      ],
+      "lg": {
+        "chars": 429,
+        "lines": 13,
+        "estTokens": 108
+      },
+      "grepOnly": {
+        "chars": 6251,
+        "lines": 67,
+        "hitFiles": 36
+      },
+      "baselineLow": {
+        "chars": 6252,
+        "lines": 68,
+        "estTokens": 1563
+      },
+      "baselineHigh": {
+        "chars": 741980,
+        "lines": 16068,
+        "estTokens": 185495
+      },
+      "uncapped": {
+        "grepChars": 6251,
+        "lowChars": 6252,
+        "highChars": 741980,
+        "longestGrepLine": 155
+      },
+      "ratioVsLow": 14.6,
+      "ratioVsHigh": 1729.6,
+      "lgContainsKeyFacts": true,
+      "note": null
+    },
+    {
+      "id": "Q4",
+      "question": "แก้ pickWonQuote กระทบอะไร (ผู้เรียกทางตรง/อ้อม + test)",
+      "lgCalls": [
+        "lunggraph_impact {\"target\":\"pickWonQuote\"}"
+      ],
+      "lg": {
+        "chars": 993,
+        "lines": 22,
+        "estTokens": 249
+      },
+      "grepOnly": {
+        "chars": 2144,
+        "lines": 17,
+        "hitFiles": 5
+      },
+      "baselineLow": {
+        "chars": 43511,
+        "lines": 989,
+        "estTokens": 10878
+      },
+      "baselineHigh": {
+        "chars": 277595,
+        "lines": 5529,
+        "estTokens": 69399
+      },
+      "uncapped": {
+        "grepChars": 2404,
+        "lowChars": 43771,
+        "highChars": 277855,
+        "longestGrepLine": 501
+      },
+      "ratioVsLow": 43.8,
+      "ratioVsHigh": 279.6,
+      "lgContainsKeyFacts": true,
+      "note": null
+    },
+    {
+      "id": "Q5",
+      "question": "getClient ใน pi-core.js เรียกอะไรบ้าง",
+      "lgCalls": [
+        "lunggraph_callees {\"symbol\":\"pi_crm_erp/web/js/pi-core.js:getClient\"}"
+      ],
+      "lg": {
+        "chars": 125,
+        "lines": 2,
+        "estTokens": 32
+      },
+      "grepOnly": {
+        "chars": 7008,
+        "lines": 99,
+        "hitFiles": 13
+      },
+      "baselineLow": {
+        "chars": 31120,
+        "lines": 681,
+        "estTokens": 7780
+      },
+      "baselineHigh": {
+        "chars": 383685,
+        "lines": 8923,
+        "estTokens": 95922
+      },
+      "uncapped": {
+        "grepChars": 7008,
+        "lowChars": 31120,
+        "highChars": 383685,
+        "longestGrepLine": 136
+      },
+      "ratioVsLow": 249,
+      "ratioVsHigh": 3069.5,
+      "lgContainsKeyFacts": true,
+      "note": null
+    },
+    {
+      "id": "Q6",
+      "question": "hMoveOpportunity (pi-control) เรียกอะไรบ้าง",
+      "lgCalls": [
+        "lunggraph_node {\"target\":\"hMoveOpportunity\"}"
+      ],
+      "lg": {
+        "chars": 3401,
+        "lines": 49,
+        "estTokens": 851
+      },
+      "grepOnly": {
+        "chars": 156,
+        "lines": 2,
+        "hitFiles": 1
+      },
+      "baselineLow": {
+        "chars": 53551,
+        "lines": 715,
+        "estTokens": 13388
+      },
+      "baselineHigh": {
+        "chars": 53551,
+        "lines": 715,
+        "estTokens": 13388
+      },
+      "uncapped": {
+        "grepChars": 156,
+        "lowChars": 53551,
+        "highChars": 53551,
+        "longestGrepLine": 59
+      },
+      "ratioVsLow": 15.7,
+      "ratioVsHigh": 15.7,
+      "lgContainsKeyFacts": true,
+      "note": null
+    },
+    {
+      "id": "Q7",
+      "question": "esc (pi-core.js) ถูกเรียกจากที่ไหนบ้าง",
+      "lgCalls": [
+        "lunggraph_callers {\"symbol\":\"pi_crm_erp/web/js/pi-core.js:esc\",\"limit\":30}"
+      ],
+      "lg": {
+        "chars": 1406,
+        "lines": 32,
+        "estTokens": 352
+      },
+      "grepOnly": {
+        "chars": 40035,
+        "lines": 367,
+        "hitFiles": 9
+      },
+      "baselineLow": {
+        "chars": 40036,
+        "lines": 368,
+        "estTokens": 10009
+      },
+      "baselineHigh": {
+        "chars": 848199,
+        "lines": 8315,
+        "estTokens": 212050
+      },
+      "uncapped": {
+        "grepChars": 492264,
+        "lowChars": 492265,
+        "highChars": 1300428,
+        "longestGrepLine": 452470
+      },
+      "ratioVsLow": 28.5,
+      "ratioVsHigh": 603.3,
+      "lgContainsKeyFacts": true,
+      "note": null
+    },
+    {
+      "id": "Q8",
+      "question": "SyncEngine.flush ใครเรียก",
+      "lgCalls": [
+        "lunggraph_callers {\"symbol\":\"SyncEngine.flush\"}"
+      ],
+      "lg": {
+        "chars": 303,
+        "lines": 6,
+        "estTokens": 76
+      },
+      "grepOnly": {
+        "chars": 1205,
+        "lines": 14,
+        "hitFiles": 4
+      },
+      "baselineLow": {
+        "chars": 18977,
+        "lines": 462,
+        "estTokens": 4745
+      },
+      "baselineHigh": {
+        "chars": 130659,
+        "lines": 3228,
+        "estTokens": 32665
+      },
+      "uncapped": {
+        "grepChars": 1205,
+        "lowChars": 18977,
+        "highChars": 130659,
+        "longestGrepLine": 88
+      },
+      "ratioVsLow": 62.6,
+      "ratioVsHigh": 431.2,
+      "lgContainsKeyFacts": true,
+      "note": null
+    },
+    {
+      "id": "Q9",
+      "question": "มี dependency วนกัน (import cycle) ไหม",
+      "lgCalls": [
+        "lunggraph_cycles {}"
+      ],
+      "lg": {
+        "chars": 18,
+        "lines": 1,
+        "estTokens": 5
+      },
+      "grepOnly": null,
+      "baselineLow": null,
+      "baselineHigh": null,
+      "uncapped": null,
+      "ratioVsLow": null,
+      "ratioVsHigh": null,
+      "lgContainsKeyFacts": true,
+      "note": "grep ตอบไม่ได้ตรง ๆ (ต้องสร้างกราฟเอง)"
+    }
+  ],
+  "total": {
+    "lineCapChars": 240,
+    "all": {
+      "questions": 8,
+      "lgChars": 10235,
+      "lowChars": 248619,
+      "highChars": 2836960,
+      "lowCharsUncapped": 701108,
+      "highCharsUncapped": 3289449,
+      "ratioLow": 24.3,
+      "ratioHigh": 277.2,
+      "ratioLowUncapped": 68.5,
+      "ratioHighUncapped": 321.4
+    },
+    "withoutQ7": {
+      "questions": 7,
+      "lgChars": 8829,
+      "lowChars": 208583,
+      "highChars": 1988761,
+      "lowCharsUncapped": 208843,
+      "highCharsUncapped": 1989021,
+      "ratioLow": 23.6,
+      "ratioHigh": 225.3,
+      "ratioLowUncapped": 23.7,
+      "ratioHighUncapped": 225.3
+    }
+  }
+}

@@ -1,5 +1,16 @@
 # Change Log — lunggraph
 
+## [1.1.0] - 2026-12-23 — โดย ลุงพี
+
+- Phase 1: MCP server แบบ stdio JSON-RPC 2.0 (`lunggraph mcp` / `src\mcp.mjs`) — 9 tools: `lunggraph_status`, `lunggraph_explore`, `lunggraph_node`, `lunggraph_callers`, `lunggraph_callees`, `lunggraph_impact`, `lunggraph_affected`, `lunggraph_cycles`, `lunggraph_sync` (ไม่มี dependency ใหม่, log ไป stderr เท่านั้น)
+- Auto-sync ก่อนตอบทุก tool: ตรวจ size/mtime → incremental sync เฉพาะเมื่อมีไฟล์เปลี่ยน (CLI `--auto-sync`, MCP ปิดได้ด้วย `--no-auto-sync`)
+- DB lock: `PRAGMA busy_timeout=5000` (override `LUNGGRAPH_BUSY_TIMEOUT_MS`) + `tx()` ใช้ `BEGIN IMMEDIATE` ให้รอ write lock จริง; ถ้าชนล็อกเกินเวลา auto-sync ข้ามแล้วตอบจาก index เดิมพร้อมเตือน stale (ไม่ใช่ error)
+- Resolver: heuristic-method จำกัดเฉพาะ method ที่เข้าถึงผ่าน import — วัด precision ก่อนปรับ 35/40, หลังปรับ 60/60 (ตัวอย่างสุ่มตรวจมือบน pi-system, บันทึกใน `docs\PHASE1-PRECISION-EVIDENCE.json`)
+- เพดาน output: `affected` (`--limit`, CLI 500 / MCP 100) และ `cycles` (`--limit` 20 กลุ่ม × 30 สมาชิก) พร้อมแจ้งจำนวนที่ถูกตัด; `--limit` ต้องเป็นจำนวนเต็ม ≥ 1
+- วัดผล: MCP median ~10–31 ms บน pi-system · context คำถามโครงสร้าง 8 ข้อ ~24× (low) / ~225–277× (high) เทียบ grep+อ่านไฟล์ (ไม่ตัดบรรทัด: 68.5×/321.4×; token เป็นการประมาณ chars/4)
+- เอกสาร: `docs\PHASE1-RESULTS.md`, `docs\PHASE1-MCP.md`, `docs\PHASE1-MCP-TRANSCRIPT.md`, `docs\PHASE1-PRECISION-EVIDENCE.json`, `docs\PHASE1-bench-*.json`
+- ตรวจรับ: test 35/35 ผ่าน · Verifier แยก session ตรวจ 3 รอบ → ผ่าน
+
 ## [1.0.0] - 2026-12-23 — โดย ลุงพี
 
 - Phase 0: Code Knowledge Graph CLI สำหรับทีมลุงพี — คำสั่ง `init`, `sync`, `status`, `explore`, `node`, `callers`, `callees`, `impact`, `affected`, `cycles`

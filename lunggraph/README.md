@@ -1,4 +1,4 @@
-# LungGraph (Phase 0 prototype)
+# LungGraph (Phase 0 CLI + Phase 1 MCP/auto-sync)
 
 เครื่องมือ CLI สร้าง **code knowledge graph** ในเครื่อง (SQLite) ให้ผู้ช่วย AI/คน ถามเชิงโครงสร้างได้ — symbol, ใครเรียกใคร, แก้แล้วกระทบอะไร, ต้องรัน test ไหน, dependency วนไหม
 สเปกเต็ม: [`docs/PHASE0-SPEC.md`](docs/PHASE0-SPEC.md) · ผลทดสอบจริง: [`docs/PHASE0-RESULTS.md`](docs/PHASE0-RESULTS.md)
@@ -37,6 +37,14 @@ node src\cli.mjs cycles                 # พบ cycle -> exit code 1
 
 **ความปลอดภัย:** `init --db <ไฟล์>` จะไม่ลบ/เขียนทับไฟล์ที่ไม่ใช่ฐานข้อมูล LungGraph (error ไทย exit 2) · `affected` ที่ไม่พบไฟล์ที่ระบุเลย exit 1
 
+## MCP server (Phase 1)
+```powershell
+node F:\LocalAI\lunggraph\src\mcp.mjs --db F:\x\my.db        # หรือ: node src\cli.mjs mcp --db F:\x\my.db
+node src\cli.mjs explore "round2" --auto-sync --db F:\x\my.db  # CLI เช็กไฟล์เปลี่ยนแล้ว sync ก่อนตอบ
+```
+JSON-RPC 2.0 ผ่าน stdio ไม่มี dependency เพิ่ม · tools: `lunggraph_status/explore/node/callers/callees/impact/affected/cycles/sync` · auto-sync เปิดโดย default (ปิดด้วย `--no-auto-sync`) · หา DB: `--db` → `LUNGGRAPH_DB` → (`--root` | `LUNGGRAPH_ROOT` | cwd)`\.lunggraph\lunggraph.db`
+รายละเอียด + ตัวอย่าง config OpenCode (`"type": "local"`): [`docs/PHASE1-MCP.md`](docs/PHASE1-MCP.md) · ผลทดสอบ/latency/precision/context: [`docs/PHASE1-RESULTS.md`](docs/PHASE1-RESULTS.md) · ตัวช่วยวัด: `scripts/bench-latency.mjs`, `scripts/bench-context.mjs`, `scripts/precision-sample.mjs`
+
 ## อ่านผลลัพธ์
 - `file:line` ใช้กระโดดไปที่โค้ด · `~0.50` = เป็น heuristic ความมั่นใจต่ำกว่า 0.8 · `<module>` = เรียกจากนอกฟังก์ชัน (เช่น test ระดับบนสุด)
 - `unresolved` = เจอการเรียกที่จับคู่ไม่ได้ชัด ๆ (ชื่อซ้ำหลายที่ ฯลฯ) — ไม่เดา
@@ -47,6 +55,11 @@ node src\cli.mjs cycles                 # พบ cycle -> exit code 1
 - ไม่ตามตัวแปรแบบ dynamic (`obj[key]()`, `eval`, callback ที่ส่งเป็นพารามิเตอร์) · ไม่ทำ type inference จึงเรียก method ผ่านตัวแปรที่ไม่ทราบ class จะไม่ resolve (เว้นชื่อ method ไม่ซ้ำทั้ง repo → confidence 0.4)
 - ฟังก์ชันที่ซ้อนอยู่ในฟังก์ชันไม่ถูกนับเป็น symbol แยก
 - ยังไม่อ่าน `package.json` exports/workspace alias; package ภายนอกถือเป็น external
-- ยังไม่มี MCP, auto-sync, embedding (ไว้ P1/P2) — ต้องรัน `sync` เอง (คำสั่ง query จะเตือนเมื่อ index เก่า)
+- ยังไม่มี embedding (ไว้ P2) · MCP + auto-sync มีแล้วใน P1 (ดูหัวข้อ MCP) — CLI ปกติยังไม่ sync เองถ้าไม่ใส่ `--auto-sync` (จะเตือนเมื่อ index เก่า)
+- heuristic-method (conf 0.4) ใช้เฉพาะ method ที่ผู้เรียกเข้าถึงได้ทาง import และไม่ถูกนับใน impact/affected โดย default; precision วัดมือบน pi-system: ก่อนปรับ 87.5% (35/40) หลังปรับ 60/60 — ดู `docs/PHASE1-RESULTS.md`
+- **recall ที่ยอมเสียใน P1:** `migrate.js:246 importLegacy(sync, …)` เรียก `.saveProject/.pendingCount/.flush` ผ่านพารามิเตอร์ `sync` ที่ไฟล์ไม่ได้ import → หลังปรับ heuristic จะไม่เห็นใน `callers SyncEngine.saveProject` (วางแผนใช้ JSDoc/type hint ใน P2)
+- DB ถูกล็อกโดยโปรเซสอื่น: รอ `busy_timeout` 5 วินาที แล้ว auto-sync จะข้ามและตอบจาก index เดิมพร้อมเตือน (ไม่ crash)
+- `affected`/`cycles` มี `--limit` (CLI default 500 ไฟล์ / 20 กลุ่ม; MCP default 100 / 20) และแจ้งจำนวนที่ถูกตัด
+- ไม่รองรับ `package.json` exports/imports/workspace alias, SQL, CSS-in-HTML (ยังไม่ทำใน P1)
 - resolve คำนวณทั้งกราฟใหม่ทุกครั้งที่มีไฟล์เปลี่ยน
 - ไฟล์ > 1 MB ถูกข้าม; `.env*`/คีย์/secret ไม่ถูกเก็บ; ไม่ execute โค้ดเป้าหมาย

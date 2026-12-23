@@ -222,6 +222,19 @@ export function resolveAll(db, root) {
     return null;
   }
 
+  // ไฟล์ที่เข้าถึงได้ทาง import (transitive) — cache ต่อไฟล์ ใช้เฉพาะตอนมี heuristic candidate
+  const importAdj = new Map();
+  for (const e of importEdges.values()) { if (!importAdj.has(e.src)) importAdj.set(e.src, []); importAdj.get(e.src).push(e.dst); }
+  const reachCache = new Map();
+  function reachableFrom(fid) {
+    let r = reachCache.get(fid);
+    if (r) return r;
+    r = new Set(); const stack = [fid];
+    while (stack.length) { for (const n of importAdj.get(stack.pop()) ?? []) if (!r.has(n)) { r.add(n); stack.push(n); } }
+    reachCache.set(fid, r);
+    return r;
+  }
+
   // ---------- resolve calls ----------
   const edges = [];
   for (const c of calls) {
@@ -293,8 +306,11 @@ export function resolveAll(db, root) {
       if (cg.length === 1) { const m = findMethod(cg[0], c.name); if (m) { mk(m, 0.6, 'global-class-method'); continue; } }
     }
     if (!COMMON_METHODS.has(c.name)) {
+      // heuristic: method ชื่อนั้นต้องอยู่ในภาษาตระกูลเดียวกัน และ "เข้าถึงได้" จากไฟล์ผู้เรียก (ไฟล์เดียวกัน หรืออยู่ปลายทางของ import แบบ transitive)
+      // — วัดมือบน pi-system พบว่า heuristic ที่ผิดล้วนเป็นกรณีวัตถุของ library/โมดูลอื่นที่ชื่อ method ตรงกับ class ในโปรเจกต์ที่ผู้เรียกไม่ได้ import
       const myFam = fam(fileById.get(F).lang);
-      const ms = (globalMethods.get(c.name) ?? []).filter((m) => fam(fileById.get(m.file_id).lang) === myFam);
+      const reach = reachableFrom(F);
+      const ms = (globalMethods.get(c.name) ?? []).filter((m) => fam(fileById.get(m.file_id).lang) === myFam && (m.file_id === F || reach.has(m.file_id)));
       if (ms.length === 1) mk(ms[0], 0.4, 'heuristic-method');
     }
   }

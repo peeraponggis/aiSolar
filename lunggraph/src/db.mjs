@@ -35,6 +35,17 @@ CREATE INDEX IF NOT EXISTS ix_edge_df ON edges(dst_file_id, kind);
 CREATE VIRTUAL TABLE IF NOT EXISTS symbols_fts USING fts5(name_tokens, qname, path, tokenize='unicode61');
 `;
 
+/** รอ lock จากโปรเซสอื่นกี่ ms ก่อนยอมแพ้ (override ด้วย env LUNGGRAPH_BUSY_TIMEOUT_MS; ใช้ใน test) */
+export function busyTimeoutMs() {
+  const v = Number(process.env.LUNGGRAPH_BUSY_TIMEOUT_MS);
+  return Number.isFinite(v) && v >= 0 ? Math.floor(v) : 5000;
+}
+
+/** error จาก SQLite ที่เกิดจากฐานข้อมูลถูกล็อกโดยโปรเซสอื่น (SQLITE_BUSY / SQLITE_LOCKED) */
+export function isLockError(e) {
+  return /database is locked|SQLITE_BUSY|SQLITE_LOCKED|database table is locked/i.test(String(e?.message ?? e)) || e?.errcode === 5 || e?.errcode === 6;
+}
+
 export function defaultDbPath(root) {
   return path.join(root, '.lunggraph', 'lunggraph.db');
 }
@@ -42,7 +53,8 @@ export function defaultDbPath(root) {
 export function resolveDbPath({ db, root }) {
   if (db) return path.resolve(db);
   if (process.env.LUNGGRAPH_DB) return path.resolve(process.env.LUNGGRAPH_DB);
-  return defaultDbPath(path.resolve(root ?? process.cwd()));
+  // ลำดับ: --db > LUNGGRAPH_DB > (--root | LUNGGRAPH_ROOT | cwd)/.lunggraph/lunggraph.db
+  return defaultDbPath(path.resolve(root ?? process.env.LUNGGRAPH_ROOT ?? process.cwd()));
 }
 
 export function openDb(file, { create = false } = {}) {
@@ -51,7 +63,7 @@ export function openDb(file, { create = false } = {}) {
   }
   if (create) fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;');
+  db.exec(`PRAGMA busy_timeout=${busyTimeoutMs()}; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;`);
   if (create) {
     db.exec(SCHEMA);
     setMeta(db, 'schema_version', String(SCHEMA_VERSION));
@@ -74,7 +86,7 @@ export function setMeta(db, key, value) {
 }
 
 export function tx(db, fn) {
-  db.exec('BEGIN');
+  db.exec('BEGIN IMMEDIATE'); // IMMEDIATE: ให้ busy_timeout รอ write lock จริง (BEGIN deferred ไม่เรียก busy handler ตอนยกระดับ read→write)
   try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 

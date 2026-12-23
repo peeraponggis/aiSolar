@@ -1,7 +1,7 @@
 // ฟังก์ชันช่วยทั่วไป: path, glob, ตรวจไฟล์ test
 import path from 'node:path';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 export const SCHEMA_VERSION = 2;
 
 export const JS_EXTS = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.mts', '.cts']);
