@@ -42,7 +42,8 @@ node src\cli.mjs cycles                 # พบ cycle -> exit code 1
 node F:\LocalAI\lunggraph\src\mcp.mjs --db F:\x\my.db        # หรือ: node src\cli.mjs mcp --db F:\x\my.db
 node src\cli.mjs explore "round2" --auto-sync --db F:\x\my.db  # CLI เช็กไฟล์เปลี่ยนแล้ว sync ก่อนตอบ
 ```
-JSON-RPC 2.0 ผ่าน stdio ไม่มี dependency เพิ่ม · tools: `lunggraph_status/explore/node/callers/callees/impact/affected/cycles/sync` · auto-sync เปิดโดย default (ปิดด้วย `--no-auto-sync`) · หา DB: `--db` → `LUNGGRAPH_DB` → (`--root` | `LUNGGRAPH_ROOT` | cwd)`\.lunggraph\lunggraph.db`
+JSON-RPC 2.0 ผ่าน stdio ไม่มี dependency เพิ่ม · tools (12): `lunggraph_status/explore/node/callers/callees/impact/affected/cycles/export/sync/projects/init` · auto-sync เปิดโดย default (ปิดด้วย `--no-auto-sync`) · หา DB: `--db` → `LUNGGRAPH_DB` → (`--root` | `LUNGGRAPH_ROOT` | cwd)`\.lunggraph\lunggraph.db`
+**หลายโปรเจกต์ (1.3.0):** ทุก tool รับ `project` = ชื่อที่ลงทะเบียน หรือ absolute path ของโฟลเดอร์โปรเจกต์ — ครั้งแรก auto-init + ลงทะเบียนให้เอง (DB เก็บใน `<lunggraph>\.cache\<ชื่อ>-<hash8>.db` ไม่แตะโฟลเดอร์โปรเจกต์) เช่น `{"query":"round2","project":"F:\\LocalAI\\aiSolar\\design-auto"}` · ดูรายการด้วย `lunggraph_projects` หรือ `node src\cli.mjs projects` · ไม่ต้องแก้ `opencode.json` เมื่อเปลี่ยนโปรเจกต์
 รายละเอียด + ตัวอย่าง config OpenCode (`"type": "local"`): [`docs/PHASE1-MCP.md`](docs/PHASE1-MCP.md) · ผลทดสอบ/latency/precision/context: [`docs/PHASE1-RESULTS.md`](docs/PHASE1-RESULTS.md) · ตัวช่วยวัด: `scripts/bench-latency.mjs`, `scripts/bench-context.mjs`, `scripts/precision-sample.mjs`
 
 ## อ่านผลลัพธ์
@@ -66,3 +67,6 @@ JSON-RPC 2.0 ผ่าน stdio ไม่มี dependency เพิ่ม · to
 
 ## Phase 2 (schema 3)
 ชนิดตัวแปร JSDoc/TS/Python/new/return-type, SQL ref edge, package.json exports/workspaces, `export` (mermaid/graphml/json) และ `diff --old --new`, MCP tool ที่ 10 `lunggraph_export`. DB schema 2 ต้อง `init` ใหม่. รายละเอียด/ตัวเลข/ข้อจำกัด: `docs/PHASE2-RESULTS.md`
+
+## หลายโปรเจกต์ (1.3.0)
+MCP ใช้กับโปรเจกต์อื่นได้ทันทีผ่านพารามิเตอร์ `project` (ชื่อใน registry หรือ path โฟลเดอร์) — auto-init ครั้งแรก, เก็บ index ส่วนกลางใน `.cache/`, registry ที่ `.cache/projects.json` · tool ใหม่ `lunggraph_projects`, `lunggraph_init` (รวม 12 tools) · CLI `projects` · `test/projects.test.mjs` 6 tests (รวมทั้งหมด 54). ไม่มี schema change (ยัง schema 3) — restart OpenCode 1 ครั้งเพื่อโหลด tool ชุดใหม่

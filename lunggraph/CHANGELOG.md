@@ -1,5 +1,13 @@
 # Change Log — lunggraph
 
+## [1.3.0] - 2026-12-23 — โดย ลุงพี
+
+- MCP ใช้กับหลายโปรเจกต์ได้ทันทีโดยไม่ต้องแก้ `opencode.json`: ทุก tool ที่ทำงานกับ index รับพารามิเตอร์ `project` = ชื่อที่ลงทะเบียน หรือ absolute path ของโฟลเดอร์โปรเจกต์ · ไม่ระบุ = โปรเจกต์เริ่มต้นตาม `LUNGGRAPH_DB` (พฤติกรรมเดิม)
+- auto-init: ส่ง `project` เป็น path ที่ยังไม่มี index → สร้าง index ให้อัตโนมัติ เก็บ DB กลางที่ `<lunggraph>\.cache\<slug>-<hash8>.db` (ไม่เขียน `.lunggraph` ลงโปรเจกต์ปลายทาง) แล้วลงทะเบียนชื่อใน `.cache\projects.json` (gitignored, machine-local; override ด้วย `LUNGGRAPH_REGISTRY`/`LUNGGRAPH_CACHE_DIR`) · auto-sync ทำงานกับทุกโปรเจกต์เหมือนเดิม · `_meta.project` = `{ name, root, db, autoInit }`
+- tool ใหม่: `lunggraph_projects` (รายการโปรเจกต์ + สถานะ index + วิธีใช้) และ `lunggraph_init` (`path`*, `name`, `full` — สร้าง index หรือ sync ถ้ามีอยู่แล้ว แล้วลงทะเบียน) → รวม **12 tools** · CLI เพิ่ม `projects` · `src\projects.mjs`
+- เอกสาร: `docs\PHASE1-MCP.md` (ส่วนหลายโปรเจกต์ + ตาราง tools 12), `README.md`
+- ตรวจรับ: test **54/54** ผ่าน (48 เดิม + `test\projects.test.mjs` 6 tests: default/auto-init/registry/cache/init/sync/full/ชื่อชน/โฟลเดอร์หาย/CLI projects) · ทดสอบสดกับ `pi-system` (147 ไฟล์ · schema 3) · ไม่มี schema change (schema 3) — **restart OpenCode 1 ครั้ง** เพื่อโหลด tool ชุดใหม่
+
 ## [1.2.0] - 2026-12-23 — โดย ลุงพี
 
 - Phase 2: เพิ่มความแม่นยำชนิดตัวแปร/ตัวรับ — JSDoc `@param/@type/@returns/@typedef`, TypeScript annotation, Python annotation, `new`/return-type (conf 0.75–0.85, union 0.6) → resolve `x.method()` เป็นเมธอดของคลาสนั้นได้; `heuristic-method` บน pi-system ลดจาก 144 เหลือ 32 edge

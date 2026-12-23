@@ -32,7 +32,9 @@ node F:\LocalAI\lunggraph\src\cli.mjs init F:\enterprise\picode\pi-system --db F
 }
 ```
 ค่า `LUNGGRAPH_DB` เปลี่ยนเป็น `LUNGGRAPH_ROOT` (root โปรเจกต์ที่ `init` ไว้ใน `.lunggraph`) ได้
-- ใช้กับหลายโปรเจกต์: ตั้ง `LUNGGRAPH_ROOT` เป็น root โปรเจกต์ (ต้อง `init` ไว้แล้ว → ใช้ `<root>\.lunggraph\lunggraph.db`; ให้ใส่ `.lunggraph/` ใน `.gitignore` ของโปรเจกต์นั้น) หรือสั่ง `cwd` ของเซิร์ฟเวอร์เป็น root โปรเจกต์
+- **ใช้กับหลายโปรเจกต์ได้โดยไม่ต้องแก้ config (ตั้งแต่ 1.3.0):** ทุก tool (ยกเว้น `lunggraph_projects`/`lunggraph_init`) รับพารามิเตอร์ `project` = ชื่อที่ลงทะเบียน หรือ absolute path ของโฟลเดอร์โปรเจกต์ เช่น `{"query":"round2","project":"F:\\LocalAI\\aiSolar\\design-auto"}` · ถ้ายังไม่มี index ของ path นั้นจะ **auto-init** (สร้าง DB ใน `<lunggraph>\.cache\<ชื่อ>-<hash8>.db` ไม่เขียน `.lunggraph` ลงโปรเจกต์ปลายทาง) แล้วลงทะเบียนชื่อให้ · ไม่ระบุ `project` = โปรเจกต์เริ่มต้นตาม `LUNGGRAPH_DB`
+- registry ของโปรเจกต์เก็บที่ `<lunggraph>\.cache\projects.json` (gitignored, machine-local — override ด้วย env `LUNGGRAPH_REGISTRY` / `LUNGGRAPH_CACHE_DIR`) · ดูรายการด้วย `lunggraph_projects` (MCP) หรือ `lunggraph projects` (CLI)
+- ทางเลือกเดิม: ตั้ง `LUNGGRAPH_ROOT` เป็น root โปรเจกต์ (ใช้ `<root>\.lunggraph\lunggraph.db`; ใส่ `.lunggraph/` ใน `.gitignore` ของโปรเจกต์นั้น) หรือสั่ง `cwd` ของเซิร์ฟเวอร์เป็น root โปรเจกต์
 - home server ใช้ `C:\LocalAI\lunggraph\src\mcp.mjs` (ห้ามฝังไดรฟ์ตายตัวใน config ที่ซิงก์ข้ามเครื่อง)
 - ปิด auto-sync ด้วย `"command": ["node", "...\\mcp.mjs", "--no-auto-sync"]`
 - ค่า `protocol` ให้ตรงกับที่เซิร์ฟเวอร์อื่นใน config ใช้ (`legacy` ตามบล็อก ascs-control)
@@ -48,9 +50,11 @@ node F:\LocalAI\lunggraph\src\cli.mjs init F:\enterprise\picode\pi-system --db F
 | `lunggraph_affected` | test ที่ได้รับผลกระทบจากไฟล์ที่แก้ | `files`*[], `filter`, `depth`, `minConf` (**0.8**), `limit` (**100**, สูงสุด 2000; แจ้งจำนวนที่ถูกตัด) |
 | `lunggraph_cycles` | วงจร dependency | `level` (file\|symbol), `limit` (**20** กลุ่ม; สมาชิกต่อกลุ่มแสดง ≤ 30; แจ้งจำนวนที่ถูกตัด) |
 | `lunggraph_sync` | อัปเดต index เอง (ปกติไม่ต้องเรียก — auto-sync ทำให้) | `full` (false) |
+| `lunggraph_projects` | รายการโปรเจกต์: default + ที่ลงทะเบียนไว้ (root, DB, มี index หรือยัง) + วิธีใช้โปรเจกต์อื่น | – |
+| `lunggraph_init` | สร้าง/อัปเดต index ของโปรเจกต์อื่นแล้วลงทะเบียน (`path`*; มี index แล้ว → sync, `full` (false) = สร้างใหม่ทั้งหมด) | `path`*, `name`, `full` |
 
-(\* = จำเป็น) · อาร์กิวเมนต์ผิดชนิด/ขาด/เกินช่วง → `isError: true` + ข้อความไทยบอกชื่อพารามิเตอร์ · tool ไม่รู้จัก → JSON-RPC error `-32602` · method ไม่รองรับ → `-32601` · JSON เสีย → `-32700` (id null)
-ผลลัพธ์ `_meta`: `{ exitCode, ms, autoSync: { checked, checkMs, synced, changed, added, removed, syncMs } }`
+(\* = จำเป็น) · **ทุก tool ที่ทำงานกับ index รับ `project` เพิ่มได้** (ชื่อที่ลงทะเบียน หรือ absolute path ของโฟลเดอร์โปรเจกต์ — ดูหัวข้อหลายโปรเจกต์ด้านบน) · อาร์กิวเมนต์ผิดชนิด/ขาด/เกินช่วง → `isError: true` + ข้อความไทยบอกชื่อพารามิเตอร์ · tool ไม่รู้จัก → JSON-RPC error `-32602` · method ไม่รองรับ → `-32601` · JSON เสีย → `-32700` (id null)
+ผลลัพธ์ `_meta`: `{ exitCode, ms, autoSync: { checked, checkMs, synced, changed, added, removed, syncMs }, project?: { name, root, db, autoInit } }` (`project` มีเมื่อระบุ `project`)
 
 ## DB ถูกล็อกโดยโปรเซสอื่น
 ทุก connection ตั้ง `PRAGMA busy_timeout=5000` (override ด้วย env `LUNGGRAPH_BUSY_TIMEOUT_MS`) · ถ้า auto-sync ชนล็อกเกินเวลา → **ข้าม sync** ตอบจาก index เดิม พร้อมเตือน stale (stderr / บรรทัด log ของ MCP, `_meta.autoSync.skipped = "locked"`) ไม่ใช่ error · query อ่านอย่างเดียวไม่ถูกล็อกขวาง (WAL) · คำสั่งที่ต้องเขียนจริง (`sync`/`init`/`lunggraph_sync`) ตอบข้อความไทย (CLI exit 2, MCP `isError`) ไม่มี stack trace

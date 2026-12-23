@@ -5,6 +5,7 @@ import { openDb, closeDb, resolveDbPath, getMeta, isLockError, busyTimeoutMs } f
 import { initProject, syncProject, checkStale, projectRoot } from './sync.mjs';
 import * as Q from './query.mjs';
 import { buildGraph, toMermaid, toGraphML, toJson, diffGraphs } from './export.mjs';
+import { formatProjects, loadRegistry } from './projects.mjs';
 import { die, VERSION, SCHEMA_VERSION } from './util.mjs';
 
 const DEFAULT_MIN_CONF = 0.8; // ค่าเริ่มต้นของ impact/affected (เฉพาะ call edge; import edge นับเสมอ)
@@ -53,7 +54,7 @@ function lockedMessage() {
 /** เรียกคำสั่งแบบ in-process (ใช้ร่วมกันระหว่าง CLI และ MCP) — แนบสถานะ auto-sync ไปกับผลลัพธ์ */
 export function runCommand(name, opts, pos = []) {
   const fn = { init: cmdInit, sync: cmdSync, status: cmdStatus, explore: cmdExplore, node: cmdNode, callers: cmdCallers, callees: cmdCallees,
-    impact: cmdImpact, affected: cmdAffected, cycles: cmdCycles, export: cmdExport, diff: cmdDiff }[name];
+    impact: cmdImpact, affected: cmdAffected, cycles: cmdCycles, export: cmdExport, diff: cmdDiff, projects: _cmdProjects }[name];
   if (!fn) die(`ไม่รู้จักคำสั่ง ${name}`);
   let r;
   try { r = fn(opts, pos); } catch (e) {
@@ -424,6 +425,13 @@ function _cmdDiff(opts) {
   return { text: lines.join('\n'), json: d, exitCode: changed ? 1 : 0 };
 }
 
+// รายการโปรเจกต์ที่ MCP/CLI รู้จัก (default จาก --db/LUNGGRAPH_DB + registry ใน .cache/projects.json)
+function _cmdProjects(opts) {
+  const dbFile = resolveDbPath({ db: opts.db, root: opts.root });
+  const rootOpt = opts.root ? path.resolve(opts.root) : null;
+  return { text: formatProjects({ defaultDb: dbFile, defaultRoot: rootOpt }), json: { defaultDb: dbFile, ...loadRegistry() } };
+}
+
 // ทุกคำสั่งปิด DB ใน finally เสมอ (error/die/ชนล็อกกลางทางก็ไม่ปล่อย handle รั่ว)
 const guard = (fn) => (opts, pos) => {
   try { return fn(opts, pos); } finally { for (const d of opts._dbs ?? []) closeDb(d); opts._dbs = []; }
@@ -440,3 +448,4 @@ export const cmdAffected = guard(_cmdAffected);
 export const cmdCycles = guard(_cmdCycles);
 export const cmdExport = guard(_cmdExport);
 export const cmdDiff = guard(_cmdDiff);
+export const cmdProjects = _cmdProjects;

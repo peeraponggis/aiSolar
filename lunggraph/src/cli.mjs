@@ -24,7 +24,8 @@ const HELP = `LungGraph ${VERSION} — code knowledge graph (local, ไม่ ex
   cycles                 หาวงจร dependency [--level file|symbol] (พบ cycle -> exit 1)
   export [ไฟล์|symbol]   ส่งออกกราฟ [--format mermaid|graphml|json] [--level file|symbol] [--depth N] [--limit N] [--out <ไฟล์>]
   diff                   เทียบ index สองชุด --old <db> --new <db> (มีความต่าง -> exit 1)
-  mcp                    เปิด MCP server (stdio) [--db <path>] [--root <dir>] [--no-auto-sync]
+  projects               รายการโปรเจกต์ที่ลงทะเบียนไว้กับ MCP (root + path DB)
+  mcp                    เปิด MCP server (stdio) [--db <path>] [--root <dir>] [--no-auto-sync] — ทุก tool รับ project=<ชื่อ|path> ได้
 
 ตัวเลือกร่วม: --db <path> (หรือ env LUNGGRAPH_DB) · --root <dir> · --json · --limit N · --max-lines N · --min-conf 0..1 · --no-check · --auto-sync (เช็กไฟล์เปลี่ยนแล้ว sync ก่อนตอบ)
 exit code: 0 สำเร็จ · 1 ไม่พบผล/พบ cycle · 2 ใช้ผิด/ยังไม่ init`;
@@ -37,7 +38,7 @@ const options = {
   'no-check': { type: 'boolean' }, 'auto-sync': { type: 'boolean' }, 'no-auto-sync': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 };
 const COMMANDS = { init: C.cmdInit, sync: C.cmdSync, status: C.cmdStatus, explore: C.cmdExplore, node: C.cmdNode, callers: C.cmdCallers,
-  callees: C.cmdCallees, impact: C.cmdImpact, affected: C.cmdAffected, cycles: C.cmdCycles, export: C.cmdExport, diff: C.cmdDiff, mcp: null };
+  callees: C.cmdCallees, impact: C.cmdImpact, affected: C.cmdAffected, cycles: C.cmdCycles, export: C.cmdExport, diff: C.cmdDiff, projects: C.cmdProjects, mcp: null };
 
 function main() {
   let parsed;

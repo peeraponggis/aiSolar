@@ -7,21 +7,33 @@
  * เลือก DB: --db > env LUNGGRAPH_DB > (--root | env LUNGGRAPH_ROOT | cwd)/.lunggraph/lunggraph.db
  */
 import readline from 'node:readline';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runCommand } from './commands.mjs';
 import { resolveDbPath } from './db.mjs';
-import { VERSION } from './util.mjs';
+import { resolveProjectTarget, registerProject, peekRoot, formatProjects, loadRegistry, findByName, normKey, normRoot, registryPath } from './projects.mjs';
+import { VERSION, die } from './util.mjs';
 
 export const SERVER_INFO = { name: 'lunggraph', version: VERSION };
 export const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const RULES = 'LungGraph = กราฟโค้ดในเครื่อง (symbol · ใครเรียกใคร · impact · test ที่ได้รับผลกระทบ) — ใช้ก่อนเปิดไฟล์เต็ม/grep เพื่อลด context; '
-  + 'ผลมี file:line ให้ไปเปิดต่อเฉพาะจุดที่ต้องการ · ~0.xx = edge ที่เป็น heuristic (ไม่แน่นอน) · ตอบผู้ใช้เป็นภาษาไทย เรียกผู้ใช้ว่า ลุงพี';
+  + 'ผลมี file:line ให้ไปเปิดต่อเฉพาะจุดที่ต้องการ · ~0.xx = edge ที่เป็น heuristic (ไม่แน่นอน) · '
+  + 'ใช้กับโปรเจกต์อื่นได้ทันที: ใส่ project=<absolute path ของโฟลเดอร์โปรเจกต์> หรือชื่อที่ลงทะเบียน (lunggraph_projects ดูรายการ) — ครั้งแรก auto-init ให้; ไม่ระบุ = โปรเจกต์เริ่มต้น · '
+  + 'ตอบผู้ใช้เป็นภาษาไทย เรียกผู้ใช้ว่า ลุงพี';
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra });
 const int = (description, min, max) => ({ type: 'integer', description, minimum: min, maximum: max });
 const num = (description, min, max) => ({ type: 'number', description, minimum: min, maximum: max });
+
+// พารามิเตอร์ร่วมของทุก tool ที่ทำงานกับ index: เลือกโปรเจกต์อื่นได้โดยไม่ต้องแก้ config
+const PROJECT_ARG = str('โปรเจกต์ที่จะใช้: ชื่อที่ลงทะเบียนไว้ (เช่น "pi-system") หรือ absolute path ของโฟลเดอร์โปรเจกต์ · ไม่ระบุ = โปรเจกต์เริ่มต้นตาม LUNGGRAPH_DB · ถ้าเป็น path ที่ยังไม่มี index จะสร้าง index และลงทะเบียนให้อัตโนมัติ');
+/** schema ที่ส่งออก/ใช้ validate — เติมพารามิเตอร์ project ให้ tool ปกติทุกตัว */
+export function schemaFor(tool) {
+  if (tool.noProject) return tool.inputSchema;
+  return { ...tool.inputSchema, properties: { ...(tool.inputSchema.properties ?? {}), project: PROJECT_ARG } };
+}
 
 /** นิยามเครื่องมือ: schema + ตัวแปลง args -> (คำสั่ง CLI, opts, pos) + ค่า default ปลอดภัย (จำกัด output) */
 export const TOOLS = [
@@ -147,6 +159,28 @@ export const TOOLS = [
     map: (a) => ({ cmd: 'sync', pos: [], opts: { full: !!a.full } }),
     noAutoSync: true,
   },
+  {
+    name: 'lunggraph_projects',
+    description: 'รายการโปรเจกต์ที่ LungGraph รู้จัก: โปรเจกต์เริ่มต้น + โปรเจกต์อื่นที่ลงทะเบียนไว้ (root, path DB, มี index หรือยัง) พร้อมวิธีใช้กับโปรเจกต์อื่น. ' + RULES,
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    noProject: true,
+    handler: (a, ctx) => ({ text: ctx.projectsText() }),
+  },
+  {
+    name: 'lunggraph_init',
+    description: 'สร้าง/อัปเดต index ของโปรเจกต์อื่นแล้วลงทะเบียนชื่อไว้ (ครั้งแรก = สร้าง index ทั้งโปรเจกต์; ถ้ามี index อยู่แล้วและ full ไม่ใช่ true = sync เฉพาะที่เปลี่ยน) — หลังจากนี้ tool อื่นใส่ project = ชื่อหรือ path ได้เลย. ปกติไม่ต้องเรียกเอง เพราะ tool อื่น auto-init ให้เมื่อส่ง project เป็น path. ' + RULES,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: str('โฟลเดอร์โปรเจกต์ (absolute หรือ relative)', { minLength: 1 }),
+        name: str('ชื่อสั้นไว้เรียกแทน path (ไม่บังคับ; default = ชื่อโฟลเดอร์)'),
+        full: { type: 'boolean', description: 'true = สร้าง index ใหม่ทั้งหมด (แทน index เดิมของโปรเจกต์นี้)' },
+      },
+      required: ['path'], additionalProperties: false,
+    },
+    noProject: true,
+    handler: (a, ctx) => ctx.initProject(a),
+  },
 ];
 
 // ---------------------------------------------------------------- validator แบบเล็ก (พอสำหรับ schema ข้างบน)
@@ -182,29 +216,107 @@ export function validateArgs(schema, args) {
 // ---------------------------------------------------------------- server
 export function createServer({ db = null, root = null, autoSync = true, log = (m) => process.stderr.write(`[lunggraph-mcp] ${m}\n`) } = {}) {
   const dbFile = resolveDbPath({ db, root });
+  const rootOpt = root ? path.resolve(root) : null;
   log(`index: ${dbFile} · auto-sync: ${autoSync ? 'เปิด' : 'ปิด'}`);
+
+  // ไม่เปิด DB ถ้าไม่จำเป็น (default path ใช้ root จาก meta ตอน open อยู่แล้ว)
+  function defaultProject() {
+    return { name: null, root: rootOpt, db: dbFile, provided: false };
+  }
+  function defaultProjectWithRoot() {
+    const d = defaultProject();
+    if (!d.root) d.root = peekRoot(dbFile);
+    return d;
+  }
+
+  function failTool(e) {
+    if (e.userMessage) return { result: { content: [{ type: 'text', text: e.message }], isError: true, _meta: { exitCode: e.exitCode ?? 2 } } };
+    log(`ข้อผิดพลาดภายใน: ${e.stack ?? e}`);
+    return { result: { content: [{ type: 'text', text: `เกิดข้อผิดพลาดภายใน: ${e.message}` }], isError: true } };
+  }
+
+  const ctx = {
+    projectsText: () => formatProjects({ defaultDb: dbFile, defaultRoot: rootOpt }),
+    /** lunggraph_init: สร้าง index (หรือ sync ถ้ามีอยู่แล้วและไม่ full) + ลงทะเบียนโปรเจกต์ */
+    initProject(a) {
+      const rootDir = path.resolve(String(a.path).trim());
+      if (!fs.existsSync(rootDir) || !fs.statSync(rootDir).isDirectory()) die(`ไม่พบโฟลเดอร์โปรเจกต์: ${rootDir}`);
+      // ตรวจชื่อชนก่อนลงมือ (กัน sync/init ไปแล้วค่อย error)
+      if (a.name) {
+        const conflict = findByName(loadRegistry(), a.name);
+        const sameRoot = conflict && normKey(normRoot(conflict.root)) === normKey(rootDir);
+        if (conflict && !sameRoot) die(`ชื่อโปรเจกต์ "${a.name}" ถูกใช้กับ root อื่นแล้ว (${conflict.root}) — เลือกชื่ออื่น หรือใช้ path แทน`);
+      }
+      const def = defaultProjectWithRoot();
+      const target = resolveProjectTarget(rootDir, { defaultDb: dbFile, defaultRoot: def.root });
+      const exists = fs.existsSync(target.db);
+      const cmdOpts = { db: target.db, root: rootDir };
+      const r = exists && !a.full
+        ? runCommand('sync', cmdOpts, [])
+        : runCommand('init', cmdOpts, [rootDir]);
+      const key = registerProject({ name: a.name || target.name || null, root: rootDir, db: target.db });
+      const j = r.json ?? {};
+      const lines = [r.text || ''];
+      lines.push(`📌 ลงทะเบียนโปรเจกต์ "${key}" แล้ว — เรียก tool อื่นด้วย project: "${key}" หรือ project: "${rootDir}"`);
+      if (exists && !a.full) lines.push('(มี index อยู่แล้ว → sync เฉพาะไฟล์ที่เปลี่ยน; ใส่ full=true ถ้าต้องการสร้างใหม่ทั้งหมด)');
+      return { text: lines.filter(Boolean).join('\n'), meta: { project: { name: key, root: rootDir, db: target.db, autoInit: !exists, full: !!a.full } }, json: j };
+    },
+  };
 
   function callTool(name, args) {
     const tool = TOOLS.find((t) => t.name === name);
     if (!tool) return { rpcError: { code: -32602, message: `ไม่รู้จักเครื่องมือ "${name}" (ใช้ tools/list ดูรายการ)` } };
-    const errs = validateArgs(tool.inputSchema, args);
+    const errs = validateArgs(schemaFor(tool), args);
     if (errs.length) return { result: { content: [{ type: 'text', text: `พารามิเตอร์ไม่ถูกต้อง: ${errs.join(' · ')}` }], isError: true } };
-    const m = tool.map(args ?? {});
-    const opts = { ...m.opts, db: dbFile };
-    if (autoSync && !tool.noAutoSync) opts['auto-sync'] = true;
     const t0 = performance.now();
+    if (tool.handler) {
+      try {
+        const r = tool.handler(args ?? {}, ctx);
+        return { result: { content: [{ type: 'text', text: r.text || '(ไม่มีผลลัพธ์)' }], isError: false, _meta: { exitCode: 0, ms: Math.round(performance.now() - t0), ...(r.meta ?? {}) } } };
+      } catch (e) { return failTool(e); }
+    }
+    const m = tool.map(args ?? {});
+    const projectArg = !tool.noProject && typeof args?.project === 'string' ? args.project.trim() : '';
+    let target = defaultProject();
+    let autoInit = null;
+    if (projectArg) {
+      try {
+        const def = defaultProjectWithRoot();
+        target = resolveProjectTarget(projectArg, { defaultDb: dbFile, defaultRoot: def.root });
+        if (!target.root || !fs.existsSync(target.root) || !fs.statSync(target.root).isDirectory()) die(`ไม่พบโฟลเดอร์โปรเจกต์: ${target.root ?? '(ไม่ทราบ root)'} — ตรวจว่าโฟลเดอร์ยังอยู่ หรือลบโปรเจกต์นี้ออกจาก registry (${registryPath()})`);
+        if (!fs.existsSync(target.db)) {
+          const ir = runCommand('init', { db: target.db, root: target.root }, [target.root]);
+          target.name = registerProject({ name: target.name, root: target.root, db: target.db });
+          autoInit = ir;
+        } else if (target.source === 'path') {
+          target.name = registerProject({ name: target.name, root: target.root, db: target.db });
+        }
+      } catch (e) { return failTool(e); }
+    }
+    const opts = { ...m.opts, db: target.db };
+    if (target.root && (target.provided || rootOpt)) opts.root = target.root;
+    if (autoSync && !tool.noAutoSync) opts['auto-sync'] = true;
     try {
       const r = runCommand(m.cmd, opts, m.pos);
       if (r.autoSync?.skipped) log(`auto-sync ข้ามเพราะ DB ถูกล็อก — ตอบจาก index เดิม (${JSON.stringify(r.autoSync.stale)})`);
       let text = r.text || '';
+      if (autoInit) {
+        const j = autoInit.json ?? {};
+        text = `🆕 สร้าง index ให้โปรเจกต์ "${target.name}" อัตโนมัติ (${j.ms ?? '?'} ms): ไฟล์ ${j.files ?? '?'} · symbol ${j.symbols ?? '?'} · edge ${j.edges ?? '?'}\n${text}`;
+      }
+      if (projectArg && target.provided && target.name) {
+        // บอกโปรเจกต์ที่ใช้เป็นบรรทัดท้ายเฉพาะเมื่อระบุ project (ไม่รบกวน default)
+        const tag = target.root ?? target.db;
+        text = `${text}\n📁 โปรเจกต์: ${target.name} · ${tag}`;
+      }
       if (r.stderr) text = (text ? text + '\n' : '') + r.stderr;
       if (!text) text = m.cmd === 'affected' ? '(ไม่มีไฟล์ test ที่ได้รับผลกระทบ)' : '(ไม่มีผลลัพธ์)';
       const ms = Math.round(performance.now() - t0);
-      return { result: { content: [{ type: 'text', text }], isError: false, _meta: { exitCode: r.exitCode ?? 0, ms, autoSync: r.autoSync ?? null } } };
+      const meta = { exitCode: r.exitCode ?? 0, ms, autoSync: r.autoSync ?? null };
+      if (target.provided) meta.project = { name: target.name, root: target.root, db: target.db, autoInit: !!autoInit };
+      return { result: { content: [{ type: 'text', text }], isError: false, _meta: meta } };
     } catch (e) {
-      if (e.userMessage) return { result: { content: [{ type: 'text', text: e.message }], isError: true, _meta: { exitCode: e.exitCode ?? 2 } } };
-      log(`ข้อผิดพลาดภายใน: ${e.stack ?? e}`);
-      return { result: { content: [{ type: 'text', text: `เกิดข้อผิดพลาดภายใน: ${e.message}` }], isError: true } };
+      return failTool(e);
     }
   }
 
@@ -224,7 +336,7 @@ export function createServer({ db = null, root = null, autoSync = true, log = (m
         });
       }
       case 'ping': return reply({});
-      case 'tools/list': return reply({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema, annotations: { readOnlyHint: name !== 'lunggraph_sync', openWorldHint: false } })) });
+      case 'tools/list': return reply({ tools: TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: schemaFor(tool), annotations: { readOnlyHint: tool.name !== 'lunggraph_sync' && tool.name !== 'lunggraph_init', openWorldHint: false } })) });
       case 'tools/call': {
         const p = msg.params;
         if (!p || typeof p.name !== 'string') return fail(-32602, 'ต้องระบุ params.name');

@@ -79,9 +79,10 @@ test('MCP: ทุก tool ทำงานผ่าน stdio, stdout สะอา
   await c.init();
   const list = (await c.request('tools/list')).result.tools;
   const names = list.map((t) => t.name);
-  for (const n of ['lunggraph_explore', 'lunggraph_node', 'lunggraph_impact', 'lunggraph_affected', 'lunggraph_status', 'lunggraph_callers', 'lunggraph_callees', 'lunggraph_cycles', 'lunggraph_sync', 'lunggraph_export']) assert.ok(names.includes(n), n);
-  assert.equal(names.length, 10);
+  for (const n of ['lunggraph_explore', 'lunggraph_node', 'lunggraph_impact', 'lunggraph_affected', 'lunggraph_status', 'lunggraph_callers', 'lunggraph_callees', 'lunggraph_cycles', 'lunggraph_sync', 'lunggraph_export', 'lunggraph_projects', 'lunggraph_init']) assert.ok(names.includes(n), n);
+  assert.equal(names.length, 12);
   for (const t of list) { assert.equal(t.inputSchema.type, 'object'); assert.ok(t.description.length > 20); }
+  for (const t of list.filter((t) => !['lunggraph_projects', 'lunggraph_init'].includes(t.name))) assert.ok(t.inputSchema.properties.project, `project param in ${t.name}`);
 
   const exp = await c.tool('lunggraph_export', { target: 'src/util.js', format: 'mermaid', depth: 1, limit: 10 });
   assert.equal(exp.result.isError, false);
