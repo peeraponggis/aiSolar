@@ -34,7 +34,7 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 
 | โปรแกรม | เวอร์ชัน | โฟลเดอร์ | repo |
 |---|---|---|---|
-| Design Auto (Auto Solar Co-pilot Studio) | 0.293.0 | `LocalAI\aiSolar\design-auto` | peeraponggis/asc_auto |
+| Design Auto (Auto Solar Co-pilot Studio) | 0.295.2 | `LocalAI\aiSolar\design-auto` | peeraponggis/asc_auto |
 | ASC Architect (ASCA) | 0.42.0 | `LocalAI\pee_architec` | peeraponggis/pee_architec (ห้ามปนกับ aiSolar) |
 
 ## หมวด 3 · 🌐 โค้ดเปิดเผยได้ — public · `peeraponggis`
@@ -55,7 +55,7 @@ CRM-Pi: เว็บ `pi-system.pages.dev` (Cloudflare Pages) · **deploy จา
 | Free AI API Finder (ศูนย์รวม AI API ฟรี 87 ราย) | 1.1.0 | `LocalAI\free-ai-api` |
 | Copilot Agent Bridge (@bridge ใน VS Code · ต่อ AI ฟรีอัตโนมัติ · สั่งงาน ASC Studio · ตอบจากคลังความรู้) | 0.0.18 | `LocalAI\copilot-agent-bridge` |
 | ASCS Control (ascs-control · MCP ให้ Antigravity / OpenCode สั่งงาน ASC Studio แบบ @bridge · คลังความรู้ไม่เดา) | 1.0.1 | `LocalAI\ascs-control` |
-| LungGraph (Code Knowledge Graph CLI + MCP server · symbols/callers/impact/affected/cycles/export/diff · auto-sync · SQL/JS/TS/Python/HTML · SQLite+FTS5 · local only) | 1.2.0 | `LocalAI\lunggraph` |
+| LungGraph (Code Knowledge Graph CLI + MCP server · symbols/callers/impact/affected/cycles/export/diff · auto-sync · multi-project MCP · SQL/JS/TS/Python/HTML · SQLite+FTS5 · local only) | 1.3.0 | `LocalAI\lunggraph` |
 | PeeXlorer (โปรแกรมจัดการไฟล์ 2 บานเต็มจอ · แท็บหลายแท็บ · ธีมสี · Copy/Move ข้ามบาน · ต้นไม้ Explorer + โฟลเดอร์หลักครบ · รูปย่อภาพ/คลิป · Ribbon/Menubar/เมนูคลิกขวาใช้งานจริงทุกปุ่ม · ถังรีไซเคิลแบบ Explorer · ป้ายดำแจ้งข้อผิดพลาด+ลองใหม่ · หน้าต่างเดียวปิดเซิร์ฟเวอร์ตาม · เซิร์ฟเวอร์ท้องถิ่น 127.0.0.1 ไม่เผยแพร่) | 1.5.7 | `LocalAI\aiSolar\PeeXlorer.html` (+ `PeeXlorer-server.js`/`PeeXlorer.bat`, `PeeXlorer-launch.ps1`, `open-with-peexlorer.ps1`) |
 
 **3.2 repo แยก**
